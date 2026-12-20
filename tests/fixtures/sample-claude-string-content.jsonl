@@ -1,0 +1,7 @@
+{"type":"user","uuid":"str-u1","timestamp":"2026-03-10T09:00:00Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"PLAIN-STRING-ONE: what did we decide about the branch names?"}}
+{"type":"assistant","uuid":"str-a1","timestamp":"2026-03-10T09:00:05Z","cwd":"/Users/test/my-project","message":{"role":"assistant","content":[{"type":"text","text":"ASSISTANT-ONE: branches use the v{ver}-{description} pattern."}]}}
+{"type":"user","uuid":"str-u2","timestamp":"2026-03-10T09:01:00Z","cwd":"/Users/test/my-project","message":{"role":"user","content":[{"type":"text","text":"LIST-FORM-ONE: here is a screenshot"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]}}
+{"type":"assistant","uuid":"str-a2","timestamp":"2026-03-10T09:01:05Z","cwd":"/Users/test/my-project","message":{"role":"assistant","content":[{"type":"text","text":"ASSISTANT-TWO: the screenshot shows the error."}]}}
+{"type":"user","uuid":"str-u3","timestamp":"2026-03-10T09:02:00Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"<command-name>/kmgraph:kmg-recall</command-name> PLAIN-STRING-TWO"}}
+{"type":"user","uuid":"str-u4","timestamp":"2026-03-10T09:02:30Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"   "}}
+{"type":"assistant","uuid":"str-a3","timestamp":"2026-03-10T09:03:00Z","cwd":"/Users/test/my-project","message":{"role":"assistant","content":"ASSISTANT-STRING: a reply stored as a plain string."}}

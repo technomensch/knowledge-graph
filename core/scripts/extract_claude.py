@@ -223,8 +223,18 @@ def extract_claude_sessions(days_back=None, date_filter=None, after_date=None,
 
                             parsed_msg = None
                             if obj.get('type') == 'user' and 'message' in obj:
-                                content_list = obj['message'].get('content', [])
-                                text = ''.join(i.get('text', '') for i in content_list if isinstance(i, dict))
+                                content = obj['message'].get('content', [])
+                                # Claude Code stores a typed prompt (and a
+                                # slash-command invocation) as a plain string,
+                                # and only uses a list of blocks when the turn
+                                # carries images, expanded skill text or tool
+                                # results. Iterating a string yields characters,
+                                # none of them dicts, so every plain prompt used
+                                # to come out empty and be skipped (issue #270).
+                                if isinstance(content, str):
+                                    text = content
+                                else:
+                                    text = ''.join(i.get('text', '') for i in content if isinstance(i, dict))
                                 if text.strip():
                                     parsed_msg = {
                                         'role': 'user',
@@ -234,6 +244,10 @@ def extract_claude_sessions(days_back=None, date_filter=None, after_date=None,
                                     }
                             elif obj.get('type') == 'assistant' and 'message' in obj:
                                 content_list = obj['message'].get('content', [])
+                                if isinstance(content_list, str):
+                                    # Same guard as the user branch: a string
+                                    # would otherwise be iterated as characters.
+                                    content_list = [{'type': 'text', 'text': content_list}]
                                 thinking, text = '', ''
                                 for item in content_list:
                                     if isinstance(item, dict):
