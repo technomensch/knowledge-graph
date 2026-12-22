@@ -34,7 +34,7 @@ The index is off by default and takes about a second to build. Once enabled, it 
 
 Build the index at any time by calling `kg_fts5_rebuild` from the MCP tool panel — this is also the recommended step right after a `/kmgraph:kmg-backfill` run that imported a large batch of content.
 
-The index covers all knowledge graph entries including exported chat logs (`knowledge/chat-history/`) — chat exports are searchable alongside lessons, ADRs, and sessions.
+The index covers all knowledge graph entries including exported chat logs (`knowledge/chat-history/`) — chat exports are searchable alongside lessons, ADRs, and sessions. The backup copies the extractor makes in `knowledge/chat-history/backups/` are skipped, so a chat is never listed twice.
 
 - **How to tell it is active**: search results show `(FTS5)` — this means the index was used
 - **How to re-enable after declining**: run `kg_fts5_rebuild` directly

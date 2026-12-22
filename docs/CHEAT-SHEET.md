@@ -58,7 +58,7 @@ Active users use these for regular workflows:
 | `/kmgraph:kmg-list` | Display all configured knowledge graphs |
 | `/kmgraph:kmg-check-sensitive` | Scan knowledge graph for potentially sensitive information |
 | `/kmgraph:kmg-config-sanitization` | Interactive wizard for pre-commit hook setup |
-| `/kmgraph:kmg-extract-chat` | Extract chat history from Claude, Gemini, and Codex logs (`--today`, `--date`, `--after`, `--before`, `--project`); large days auto-split into `YYYY-MM-DD/` subfolder |
+| `/kmgraph:kmg-extract-chat` | Extract chat history from Claude, Gemini, and Codex logs (`--today`, `--date`, `--after`, `--before`, `--project`); large days auto-split into `YYYY-MM-DD/` subfolder; run inside a Claude Code cloud session it asks for the project and dates, then gives you the cloud chats as a download to drop into `knowledge/chat-history/` |
 | `/kmgraph:kmg-update-doc` | Update plugin/project docs (`--user-facing`) or KG content |
 
 *→ [Full details in Command Guide](reference/command-guide.md#intermediate-commands)*
