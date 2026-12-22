@@ -178,7 +178,7 @@ Two lessons, both about not silently resolving ambiguity: (1) a plan's prose fix
 
 ## Attempt 010: Typed prompts dropped, and what the first fix let in (v0.7.12, issue #270)
 
-**Status:** Commit 1 (the fix and repair) committed on this branch; commit 2 (cloud-session export, ENH-066, plus the `--rebuild` shared-folder fix) built and tested, pending the PR
+**Status:** Fixed on branch `v0.7.12-fix-extraction-string-content` (the fix and repair, review follow-ups, and the `--rebuild` shared-folder fix are committed locally; PR pending)
 **Related:** GitHub issue #270, branch `v0.7.12-fix-extraction-string-content`, plan `knowledge/plans/v0.7.12-fix-extraction-string-content.md`
 **Discovered:** 2026-12-20. A cloud session's fix for #270 restored the plain-string prompts the extractor had been dropping; an Opus review of that fix against real logs showed it also let through records Claude Code writes itself.
 
@@ -201,7 +201,7 @@ Two lessons, both about not silently resolving ambiguity: (1) a plan's prose fix
 ## Statistics
 
 **By Outcome:**
-- Completed & Successful (fully fixed): 6 (ENH-038, ENH-044, ENH-045, ENH-046, ENH-047, post-merge regression fixes v0.6.18)
+- Completed & Successful (fully fixed): 7 (ENH-038, ENH-044, ENH-045, ENH-046, ENH-047, post-merge regression fixes v0.6.18, issue #270 on the v0.7.12 branch, PR pending)
 - In Progress: 1 (ENH-043 — code/tests done; spec status line itself not yet flipped, see note below)
 - Partially Fixed, Open: 0
 - Not Started: 0
