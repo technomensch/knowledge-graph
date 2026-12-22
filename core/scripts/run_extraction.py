@@ -184,6 +184,12 @@ def main():
         )
         results.extend(codex_res)
 
+    if args.source in ("claude", "all"):
+        try:
+            from dedupe_cloud_chat import dedupe_cloud_files
+            dedupe_cloud_files(OUTPUT_DIR)
+        except Exception as e:                      # never let this break a normal extraction
+            print(f"WARNING: cloud duplicate filter skipped: {e}")
     print("-" * 40)
     print("Extraction Complete.")
     print(f"Total sessions processed: {len(results)}")

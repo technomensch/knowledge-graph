@@ -178,7 +178,7 @@ Two lessons, both about not silently resolving ambiguity: (1) a plan's prose fix
 
 ## Attempt 010: Typed prompts dropped, and what the first fix let in (v0.7.12, issue #270)
 
-**Status:** In progress (this branch; commit 1 built and tested, not yet committed)
+**Status:** Commit 1 (the fix and repair) committed on this branch; commit 2 (cloud-session export, ENH-066, plus the `--rebuild` shared-folder fix) built and tested, pending the PR
 **Related:** GitHub issue #270, branch `v0.7.12-fix-extraction-string-content`, plan `knowledge/plans/v0.7.12-fix-extraction-string-content.md`
 **Discovered:** 2026-12-20. A cloud session's fix for #270 restored the plain-string prompts the extractor had been dropping; an Opus review of that fix against real logs showed it also let through records Claude Code writes itself.
 
@@ -192,7 +192,7 @@ Two lessons, both about not silently resolving ambiguity: (1) a plan's prose fix
 
 **Why a rebuild alone is not safe:** Claude Code rotates old session logs away. A day rebuilt from the logs that remain can be shorter than the saved day (career-ops 2026-11-15: 111 assistant messages saved, 22 rebuilt). That is the reason for the per-day verdicts and the backup.
 
-**Known pre-existing hazard, deferred to commit 2 (Task 10b):** `extract_claude --rebuild` renames the whole shared `{date}/` split folder aside, which also hides Gemini and Codex parts. The repair script does not use `--rebuild`, so commit 1 is unaffected.
+**Pre-existing hazard, fixed in commit 2 (Task 10b):** `extract_claude --rebuild` renamed the whole shared `{date}/` split folder aside, which also hid Gemini, Codex and cloud parts. It now moves aside only this date's Claude parts when the folder is shared, and the whole folder as before when it holds nothing else.
 
 **Key Learning:** a bug that is silent can also be silently protecting you. Before changing a filter that "does nothing wrong", list what it has been quietly keeping out, and test against real logs, not only synthetic fixtures (same lesson as Attempts 003 and 004).
 

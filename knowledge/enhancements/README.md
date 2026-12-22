@@ -4,13 +4,14 @@
 
 Formal tracking of proposed and resolved enhancements for this project.
 
-**Total ENHs:** 59
-**Last Updated:** 2026-10-18
+**Total ENHs:** 60
+**Last Updated:** 2026-12-22
 
 ---
 
 ## Open ENHs
 
+- [ENH-066: Export Claude Code cloud sessions as downloadable chat files](ENH-066/ENH-066-specification.md) — **Status:** 🟢 In progress — GitHub issue pending. Run in a cloud session, the extract command asks for scope, writes the chat files to download (one `.md` or a zip) and tells the user where to put them; a local run later removes duplicates. Cloud files are separate, time-stamped `-claude-cloud` files; chat history is never committed from the cloud.
 - [ENH-065: Issue and enhancement folders fall short of the documented template; nothing generates the supporting files or checks them at resolution](ENH-065/ENH-065-specification.md) — **Status:** 🟡 Deferred (Track only) — GitHub #262. 32 of 60 issue folders and 37 of 58 enhancement folders hold a single file, many marked resolved. Root cause: the command lists the supporting files in shell comments only, ADR-068's lightweight path has no completion rule, and no gate checks folder contents at the status flip. Eight owner decisions needed before implementation.
 - [ENH-064: Attribution README for Initialized Knowledge Graphs](ENH-064/ENH-064-specification.md) — **Status:** ✅ Resolved (pending PR) — GitHub #246. Auto-generate a README in every initialized knowledge graph pointing to KMGraph and explaining how a user who cloned/forked the repo without the plugin can install it and run `/kmgraph:kmg-init` to connect.
 - [ENH-063: Decision-Provenance Tagging for ADRs](ENH-063/ENH-063-specification.md) — **Status:** 🟡 Deferred (Track only) — GitHub #243. Proposes a `decision_provenance` frontmatter field on ADRs (origin + response_channel) to distinguish AI-automatic, AI-recommended-user-agreed, and user-explicit decisions, with an explicit guard against a subagent auto-answering its own question and recording it as a user response.

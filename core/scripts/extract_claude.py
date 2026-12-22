@@ -569,7 +569,17 @@ def extract_claude_sessions(days_back=None, date_filter=None, after_date=None,
                         if os.path.abspath(stray_path) != os.path.abspath(output_path):
                             backup_aside(stray_path)
                 if os.path.isdir(split_dir):
-                    backup_aside(split_dir)
+                    # The {date}/ folder is shared by every source (Gemini, Codex, cloud). If anything other than
+                    # this date's local Claude parts (or hidden backups) is in it, move aside only the Claude parts.
+                    # If nothing else is in it, do exactly what happened before: move the whole folder aside.
+                    claude_part = re.compile(rf'^{re.escape(date)}-claude-part-\d+\.md$')
+                    others = [f for f in os.listdir(split_dir) if not f.startswith('.') and not claude_part.match(f)]
+                    if others:
+                        for f in sorted(os.listdir(split_dir)):
+                            if claude_part.match(f):
+                                backup_aside(os.path.join(split_dir, f))
+                    else:
+                        backup_aside(split_dir)
 
             # Check size limits and split if needed
             split_parts = split_file_if_oversized(output_path)

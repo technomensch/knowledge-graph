@@ -14,6 +14,7 @@ All notable changes to the Knowledge Plugin will be documented in this file.
 ### Added
 - First-run repair for Claude chat history saved before this version (#270). `/kmgraph:kmg-extract-chat` Step 0.5 now runs one script, `repair_chat_history.py`, scoped to a project you confirm. It copies `chat-history/` into `chat-history/backups/` first and, per saved day, rebuilds only when nothing already saved would be lost, otherwise adds just the missing messages, and otherwise leaves the day alone and lists it. After every change it re-checks that no saved message is gone and restores the day from the backup if one is.
 - `chat-history-refilter` category in `kg_upgrade`: copies `chat-history/` into `chat-history/backups/` and marks itself done, so it runs once and never reappears; the repair itself runs from `/kmgraph:kmg-extract-chat`.
+- Cloud-session export (ENH-066): run inside a Claude Code cloud session, `/kmgraph:kmg-extract-chat` asks for the scope (`--project` and a date option; same options as a local run, and it asks before reading anything), reads your cloud sessions, and hands back the chat files as a download (one `.md`, or a zip that mirrors `chat-history/`) with instructions for where to put them. Cloud files are separate, time-stamped `YYYY-MM-DD-claude-cloud-<export time>.md` files, never merged into local days and never committed; the next normal local run removes messages you already have, from your local days and from earlier exports. New scripts: `extract_claude_cloud.py`, `dedupe_cloud_chat.py`, `package_cloud_chat.py`.
 - `check_extraction_health.py --day-safety OLD NEW` (rebuild / merge / current / skip for one day) and `--restore-day DATE BACKUP CHAT` (puts a day back from a backup, refusing a missing backup or BACKUP equal to CHAT).
 
 ### Changed
@@ -23,6 +24,7 @@ All notable changes to the Knowledge Plugin will be documented in this file.
 - A brand-new install is stamped as already current, so it never sees the repair notice or the `kg_upgrade` item.
 
 ### Fixed
+- `--rebuild` no longer hides other sources' files: it used to move the whole shared `YYYY-MM-DD/` split folder aside, which also hid Gemini, Codex and cloud parts. When the folder holds anything besides this date's Claude parts, only the Claude parts are moved aside.
 - Claude chat extraction dropped every message you typed as plain text (#270). Claude Code stores a typed prompt as a plain string; the extractor read it one character at a time and found nothing.
 - A `"content": null` record no longer aborts the whole file.
 - Incremental extraction no longer overwrites a day whose last message is longer than 10 KB, or whose 10 KB tail starts inside a multi-byte character; either one used to make it treat the file as new and drop saved messages.

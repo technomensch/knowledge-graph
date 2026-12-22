@@ -46,6 +46,7 @@ SUITES=(
   "test-extraction-string-content.sh|Extraction — plain-string user messages are kept (issue #270)|no"
   "test-extraction-rebuild-safety.sh|Extraction — per-day rebuild/merge/current/skip safety verdicts|no"
   "test-repair-chat-history.sh|Extraction — scoped repair, backups, rebuild check, restore-day|no"
+  "test-extraction-cloud.sh|Extraction — cloud-session export: convert, dedupe, package, rebuild keeps shared parts|no"
   "test-tier-resolver-smoke.sh|v0.5.0 Tier Resolver — smoke tests|no"
   "test-tier-resolver-edge.sh|v0.5.0 Tier Resolver — edge and negative cases|no"
   "test-create-adr-implements.sh|v0.5.0 create-adr implements field validation|no"

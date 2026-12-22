@@ -92,6 +92,7 @@ Pull the latest version and run `/kmgraph:kmg-init` in any project that uses it.
 **v0.7.12 — 2026-12-22** *(Claude chat extraction keeps what you type, with a safe repair for old history)*
 - **Your typed prompts are saved again** — Claude chat extraction silently dropped every message you typed as plain text. It now keeps them, and skips records Claude Code writes itself (system notes, task notifications, compaction summaries, subagent prompts, shell output), counting what it skipped.
 - **Safe repair for old history** — the first extract run after updating offers to add the missing prompts. It copies `chat-history/` into `chat-history/backups/` first, then per day rebuilds only when nothing saved would be lost, otherwise adds just the missing messages, otherwise leaves the day alone and lists it. A new `kg_upgrade` item makes the backup once and never repeats.
+- **Export your cloud sessions** — run `/kmgraph:kmg-extract-chat` inside a Claude Code cloud session and it asks which project and dates, then hands you the chat files as a download (one file, or a zip) and tells you where to put them. They are separate `-claude-cloud` files; chat history is never committed from the cloud, and your next local run removes anything you already have.
 - **`--rebuild` is safer** — it takes a verified full backup first, refuses to run without one, and afterward reports per day whether anything was lost (`--restore-day` puts a day back).
 
 **v0.7.11 — 2026-10-17** *(frontmatter schema: real Obsidian links, status categories, approval-gated migration)*

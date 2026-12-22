@@ -1,0 +1,5 @@
+# ENH-066: Test cases
+
+Automated (`tests/test-extraction-cloud.sh`): one file per message day by `timestamp` (not `created_at`); typed prompts and assistant text kept; tool results, subagent hand-backs and wrapper prompts skipped and counted; a single-event JSONL file read; a repeated message across pages written once; `--date` limits the export; duplicate filter drops messages saved locally or in an earlier export and renumbers; local day files never changed; a repeat export adds nothing; an empty cloud file is removed with a hidden copy kept; a normal local run drops cloud duplicates; packaging gives one file as-is or a zip with the `chat-history/` layout and a README; unzipping never overwrites a local day; `--rebuild` keeps Gemini and cloud parts in a shared split folder.
+
+Manual (once, in a cloud session): run `/kmgraph:kmg-extract-chat --project <name> --after <date>`; confirm the scope questions appear when options are omitted, the file arrives and unzips into `chat-history/`, and a local run then prints `cloud dedupe: dropped ...`.
