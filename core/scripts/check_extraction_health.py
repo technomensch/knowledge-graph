@@ -262,7 +262,7 @@ def _uuids_in(files):
 def _has_unmarked_block(files):
     """True when some `### Message N:` block has no uuid marker (a rebuild would drop it).
     Counted per block, not total blocks vs unique uuids: the same message saved twice is harmless
-    (19 of 92 marked files here and 11 of 37 in career-ops have identical duplicate markers)."""
+    (roughly a fifth to a third of real marked files carry identical duplicate markers)."""
     for fp in files:
         try:
             with open(fp, encoding="utf-8") as f:

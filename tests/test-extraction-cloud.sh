@@ -60,7 +60,7 @@ done
 [ "$(grep -c '<!-- uuid: h1 -->' "$D21")" = "1" ] && pass "a message repeated across pages is written once" || fail "duplicate h1 across pages"
 grep -q '^\*\*Platform:\*\* Claude Code (cloud)' "$D21" && pass "header says Claude Code (cloud)" || fail "header label wrong"
 grep -q 'CLOUD-LIST-TEXT' "$D21" && grep -q 'CLOUD-ASSISTANT-STRING' "$D21" && pass "typed text with attachments and string assistant content are kept" || fail "list/string content dropped"
-grep -q 'skipped non-prompt user records: tag:system-reminder=1' "$T/conv.log" && pass "skipped prompts are counted, never silent" || fail "skip counts missing: $(cat "$T/conv.log")"
+grep -q 'skipped non-prompt user records:.*tag:system-reminder=1' "$T/conv.log" && pass "skipped prompts are counted, never silent" || fail "skip counts missing: $(cat "$T/conv.log")"
 python3 "$CONV" "$T/pages" --output-dir "$T/out2" --date 2026-12-20 --stamp 20261221140000 > /dev/null 2>&1 || true
 [ -f "$T/out2/2026-12/2026-12-20-claude-cloud-20261221140000.md" ] && [ ! -e "$T/out2/2026-12/2026-12-21-claude-cloud-20261221140000.md" ] && pass "--date limits the export to one day" || fail "--date filter wrong"
 

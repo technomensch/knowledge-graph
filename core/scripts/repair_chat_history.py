@@ -69,6 +69,8 @@ def main():
     g.add_argument("--backup-only", action="store_true")
     g.add_argument("--mark-skipped", action="store_true")
     a = ap.parse_args()
+    if a.use_backup and not a.apply:
+        ap.error("--use-backup only makes sense with --apply")
     chat = os.path.abspath(a.chat_history)
     backup_root = a.backup_root or os.path.join(chat, BACKUPS)
 
@@ -106,7 +108,14 @@ def main():
         if not a.apply:
             return
 
-        backup = a.use_backup or make_backup(chat, backup_root, a.kg_name)
+        backup = a.use_backup
+        if backup and (not os.path.isdir(backup) or
+                       subprocess.run(["diff", "-rq", "-x", BACKUPS, chat, backup], capture_output=True).returncode != 0):
+            # The live folder changed since that backup (for example an earlier --apply in the same flow): a stale
+            # backup would weaken the "no saved message lost" check and restore stale content, so take a fresh one.
+            print("the given backup no longer matches the live folder; taking a new one", file=sys.stderr)
+            backup = None
+        backup = backup or make_backup(chat, backup_root, a.kg_name)
         if not os.path.isdir(backup):
             print(f"backup folder not found: {backup}", file=sys.stderr)
             sys.exit(1)

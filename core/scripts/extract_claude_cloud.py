@@ -48,6 +48,7 @@ def parse_event(ev, classify):
         return None
     if kind == "user":
         if (cc.get("origin") or {}).get("kind") != "human" or cc.get("isSynthetic"):
+            SKIPPED["non-human"] = SKIPPED.get("non-human", 0) + 1     # tool results, subagent hand-backs, synthetic
             return None
         content = msg.get("content")
         if isinstance(content, list):                   # typed text plus attachments: keep the text blocks

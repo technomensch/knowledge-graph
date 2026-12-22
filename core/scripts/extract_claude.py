@@ -60,7 +60,7 @@ def _classify_user_string(obj: dict, text: str):
     if not m:
         return text, None
     tag = m.group(1)
-    # A program (the career-ops web app polling `/usage`) launched this slash
+    # A program (for example a web app polling `/usage`) launched this slash
     # command; the human did not. Plain prompts from sdk-cli are still kept.
     if obj.get('entrypoint') == 'sdk-cli' and tag in ('command-name', 'command-message', 'command-args'):
         return None, 'sdk-cli-command'

@@ -1989,6 +1989,9 @@ function countFiles(dir: string, skipBackups: boolean): number {
 function applyChatHistoryRefilter(kgPath: string, graphName: string): string {
   const chat = path.join(kgPath, "chat-history");
   if (!fs.existsSync(chat)) return "chat-history not found; nothing to back up.";
+  if (!hasClaudeChatFiles(chat)) return "No Claude chat history found; nothing to back up.";
+  // Never reset a finished repair or a skip back to "pending" (a stale inspect result can still call apply).
+  if (chatRefilterHandled(chat)) return "Already handled (backed up, repaired or skipped); nothing to do.";
   const backupsRoot = path.join(chat, CHAT_BACKUP_DIR);
   const dest = path.join(backupsRoot, `${graphName}-${localStamp()}`);
   fs.mkdirSync(dest, { recursive: true });

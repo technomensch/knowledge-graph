@@ -134,5 +134,14 @@ python3 "$REPO_ROOT/core/scripts/check_extraction_health.py" --restore-day 2026-
 set -e
 [ $rc1 -ne 0 ] && [ $rc2 -ne 0 ] && cmp -s "$CH14/2026-03/2026-03-10-claude.md" "$T/ch14.orig" && pass "--restore-day refuses a missing backup or BACKUP equal to CHAT, and changes nothing" || fail "restore-day was not safe (rc=$rc1/$rc2)"
 
+# ── Scenario 17: a stale --use-backup is replaced by a fresh one; --use-backup needs --apply ──
+CH15="$T/ch15"; mkdir -p "$CH15/2026-03"; cp "$T/chat-history.orig/2026-03/2026-03-10-claude.md" "$CH15/2026-03/"
+BK15=$(rep "$CH15" --project=my-project --backup-only 2>&1 | sed -n 's/^backup: //p')
+printf 'changed after the backup\n' > "$CH15/2026-03/2026-03-11-claude.md"
+rep "$CH15" --project=my-project --use-backup "$BK15" --apply > "$T/apply17.log" 2>&1 || true
+grep -q 'no longer matches the live folder' "$T/apply17.log" && [ "$(ls -d "$CH15"/backups/test-* | wc -l | tr -d ' ')" = "2" ] && pass "a stale --use-backup is replaced by a fresh backup" || fail "stale backup was reused: $(cat "$T/apply17.log")"
+set +e; rep "$CH15" --project=my-project --use-backup "$BK15" > "$T/dry17.log" 2>&1; rc17=$?; set -e
+[ $rc17 -ne 0 ] && grep -q 'only makes sense with --apply' "$T/dry17.log" && pass "--use-backup without --apply is refused" || fail "--use-backup without --apply was accepted (rc=$rc17)"
+
 echo "REPAIR-CHAT-HISTORY: $PASS passed, $FAIL failed (total: $((PASS+FAIL)))"
 [ $FAIL -eq 0 ]

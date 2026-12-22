@@ -7,8 +7,9 @@ README = """These files hold unredacted chat text and are NOT encrypted. Keep th
 
 Put them in your project's knowledge/chat-history/ folder on your computer (unzip there; the folders
 inside already match that layout). Cloud files are named YYYY-MM-DD-claude-cloud-<export time>.md, so they
-never overwrite a local day, and exporting the same day again is safe: every export is its own file. Then run /kmgraph:kmg-extract-chat once: it removes any message you already
-have locally from these files and never changes your local day files.
+never overwrite a local day, and exporting the same day again is safe: every export is its own file. Then run your usual
+local command with your usual project, for example /kmgraph:kmg-extract-chat --project <name>: it removes any message you
+already have locally from these files and never changes your local day files.
 """
 
 

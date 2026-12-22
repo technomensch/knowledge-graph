@@ -4523,6 +4523,17 @@ describe("upgrade category: chat-history-refilter (v0.7.12)", () => {
     expect(await inspectCategories()).not.toContain("chat-history-refilter");    // runs once
   });
 
+  it("apply does not undo a finished repair or a skip", async () => {
+    const kgRoot = setup("refilter-handled");
+    seedDay(kgRoot);
+    writeState(kgRoot, { refilter_0712_done: true, project_filter: "p" });
+    const applied = await handleUpgrade({ apply: ["chat-history-refilter"] });
+    expect(applied.content[0].text).toContain("Already handled");
+    const state = JSON.parse(fs.readFileSync(path.join(kgRoot, "chat-history", STATE_FILE), "utf-8"));
+    expect(state.refilter_0712_done).toBe(true);
+    expect(fs.existsSync(path.join(kgRoot, "chat-history", "backups"))).toBe(false);
+  });
+
   it("apply keeps the newest 5 of its own graph's backups and never touches another graph's", async () => {
     const kgRoot = setup("refilter-prune");
     seedDay(kgRoot);

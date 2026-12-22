@@ -49944,6 +49944,8 @@ function countFiles(dir, skipBackups) {
 function applyChatHistoryRefilter(kgPath, graphName) {
   const chat = path16.join(kgPath, "chat-history");
   if (!fs16.existsSync(chat)) return "chat-history not found; nothing to back up.";
+  if (!hasClaudeChatFiles(chat)) return "No Claude chat history found; nothing to back up.";
+  if (chatRefilterHandled(chat)) return "Already handled (backed up, repaired or skipped); nothing to do.";
   const backupsRoot = path16.join(chat, CHAT_BACKUP_DIR);
   const dest = path16.join(backupsRoot, `${graphName}-${localStamp()}`);
   fs16.mkdirSync(dest, { recursive: true });
