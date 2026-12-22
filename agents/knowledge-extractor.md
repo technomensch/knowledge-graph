@@ -59,7 +59,7 @@ Subagent: returns candidate list to coordinator.
   - `CHANGELOG.md` or `docs/CHANGELOG.md` (decision history, version changes)
   - `knowledge/lessons-learned/` directory (existing lessons, if present)
   - `knowledge/decisions/` directory (existing ADRs, if present)
-  - `knowledge/chat-history/` directory (extracted chat logs, if present)
+  - `knowledge/chat-history/` directory (extracted chat logs, if present); ignore `knowledge/chat-history/backups/` (full copies of the same files, not live chats)
 
 **Output:**
 - Structured lesson candidates extracted from source files
@@ -76,7 +76,7 @@ Subagent: returns candidate list to coordinator.
 2. Read CHANGELOG.md -> extract decisions, version changes, important notes
 3. Scan lessons-learned/ -> extract existing lessons, categorize by type
 4. Scan decisions/ -> extract ADRs, architectural choices
-5. Scan chat-history/ -> extract patterns, lessons, insights
+5. Scan chat-history/ -> extract patterns, lessons, insights (skip `chat-history/backups/`)
 6. Present extracted insights as a structured candidate list — grouped by type (lesson, ADR, pattern, gotcha)
 7. Return candidate list to coordinator session.
 8. STOP — do not write. The coordinator confirms with the user and writes approved files directly.

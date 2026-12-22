@@ -469,6 +469,9 @@ export function walkDir(dir: string, ext: string = ".md"): string[] {
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
+      // chat-history/backups holds full copies made by the 0.7.12 repair and by --rebuild;
+      // indexing or scanning them would duplicate every chat.
+      if (entry.name === "backups" && path.basename(dir) === "chat-history") continue;
       results.push(...walkDir(fullPath, ext));
     } else if (entry.name.endsWith(ext)) {
       results.push(fullPath);

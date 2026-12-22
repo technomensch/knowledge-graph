@@ -45,7 +45,7 @@ def get_output_path(filename):
 
     # 1. Search for existing file anywhere in chat-history
     for root, dirs, files in os.walk(OUTPUT_DIR):
-        dirs[:] = [d for d in dirs if not d.startswith('.') and d != 'scripts']
+        dirs[:] = [d for d in dirs if not d.startswith('.') and d not in ('scripts', 'backups')]
         if filename in files:
             return os.path.join(root, filename)
 
@@ -309,5 +309,37 @@ def write_last_extract_version(chat_history: str, version: str) -> None:
     # chat-history dir yet. Create it so the stamp write never crashes.
     os.makedirs(chat_history, exist_ok=True)
     state_path = os.path.join(chat_history, ".kmg-extract-state.json")
+    try:
+        with open(state_path, encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = {}
+    if not isinstance(state, dict):
+        state = {}
+    state["last_extract_plugin_version"] = version
     with open(state_path, "w", encoding="utf-8") as f:
-        json.dump({"last_extract_plugin_version": version}, f)
+        json.dump(state, f)
+
+
+def claude_output_is_fresh(chat_history):
+    """True when chat_history holds no saved Claude day yet (a brand-new install)."""
+    for p in glob.glob(os.path.join(chat_history, "**", "*-claude*.md"), recursive=True):
+        rel = os.path.relpath(p, chat_history)
+        if re.match(r'^\d{4}-\d{2}-\d{2}-claude(?:-part-\d+)?\.md$', os.path.basename(p)) and not rel.startswith("backups" + os.sep):
+            return False
+    return True
+
+
+def stamp_refilter_done(chat_history):
+    state_path = os.path.join(chat_history, ".kmg-extract-state.json")
+    try:
+        with open(state_path, encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = {}
+    if not isinstance(state, dict):
+        state = {}
+    state["refilter_0712_done"] = True
+    os.makedirs(chat_history, exist_ok=True)
+    with open(state_path, "w", encoding="utf-8") as f:
+        json.dump(state, f)

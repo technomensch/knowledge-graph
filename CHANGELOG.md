@@ -9,6 +9,24 @@ All notable changes to the Knowledge Plugin will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.12] — 2026-12-22
+
+### Added
+- First-run repair for Claude chat history saved before this version (#270). `/kmgraph:kmg-extract-chat` Step 0.5 now runs one script, `repair_chat_history.py`, scoped to a project you confirm. It copies `chat-history/` into `chat-history/backups/` first and, per saved day, rebuilds only when nothing already saved would be lost, otherwise adds just the missing messages, and otherwise leaves the day alone and lists it. After every change it re-checks that no saved message is gone and restores the day from the backup if one is.
+- `chat-history-refilter` category in `kg_upgrade`: copies `chat-history/` into `chat-history/backups/` and marks itself done, so it runs once and never reappears; the repair itself runs from `/kmgraph:kmg-extract-chat`.
+- `check_extraction_health.py --day-safety OLD NEW` (rebuild / merge / current / skip for one day) and `--restore-day DATE BACKUP CHAT` (puts a day back from a backup, refusing a missing backup or BACKUP equal to CHAT).
+
+### Changed
+- A plain `--rebuild` now takes a verified full backup of `chat-history/` into `chat-history/backups/` first (newest 5 kept) and refuses to run if it cannot, then prints a per-day check against that backup (safe / lost N messages / can't verify). It never restores or deletes anything by itself.
+- Records Claude Code writes itself (system notes, task notifications, compaction summaries, subagent prompts, shell output, slash commands run by a program) are skipped and counted in a `NOTE: skipped non-prompt user records` line, so a wrongly skipped prompt is never silent.
+- `chat-history/backups/` is skipped by the extractor, the health check, search, the search index, the sensitive-data scan, `kg_extract` and `kg_compare_graphs`. Local Claude day files are matched by exact name (`YYYY-MM-DD-claude.md`, `-claude-part-NN.md`).
+- A brand-new install is stamped as already current, so it never sees the repair notice or the `kg_upgrade` item.
+
+### Fixed
+- Claude chat extraction dropped every message you typed as plain text (#270). Claude Code stores a typed prompt as a plain string; the extractor read it one character at a time and found nothing.
+- A `"content": null` record no longer aborts the whole file.
+- Incremental extraction no longer overwrites a day whose last message is longer than 10 KB, or whose 10 KB tail starts inside a multi-byte character; either one used to make it treat the file as new and drop saved messages.
+
 ## [0.7.11] — 2026-10-17
 
 ### Added

@@ -19,6 +19,7 @@ export function hashDirectory(dirPath: string): FileEntry[] {
       const rel = relBase ? path.join(relBase, entry.name) : entry.name;
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue; // e.g. `.git/` — thousands of unrelated internal blobs
+        if (entry.name === "backups" && path.basename(current) === "chat-history") continue; // 0.7.12: copies, not live chats
         walk(full, rel);
       } else if (entry.isFile() && !SKIP_FILES.has(entry.name)) {
         // entry.isFile() excludes symlinks (isDirectory()===false for a symlink-to-dir would

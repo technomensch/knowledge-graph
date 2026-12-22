@@ -4,4 +4,16 @@
 {"type":"assistant","uuid":"str-a2","timestamp":"2026-03-10T09:01:05Z","cwd":"/Users/test/my-project","message":{"role":"assistant","content":[{"type":"text","text":"ASSISTANT-TWO: the screenshot shows the error."}]}}
 {"type":"user","uuid":"str-u3","timestamp":"2026-03-10T09:02:00Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"<command-name>/kmgraph:kmg-recall</command-name> PLAIN-STRING-TWO"}}
 {"type":"user","uuid":"str-u4","timestamp":"2026-03-10T09:02:30Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"   "}}
+{"type":"user","uuid":"x-keep1","timestamp":"2026-03-10T09:02:40Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"<bash-input>echo BASHIN-KEEP</bash-input>"}}
+{"type":"user","uuid":"x-keep2","timestamp":"2026-03-10T09:02:41Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"<pasted_content>PASTED-KEEP some pasted text</pasted_content>"}}
+{"type":"user","uuid":"x-drop1","timestamp":"2026-03-10T09:02:42Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"<system-reminder>META-DROP</system-reminder>"},"isMeta":true}
+{"type":"user","uuid":"x-drop2","timestamp":"2026-03-10T09:02:43Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"This session is being continued COMPACT-DROP"},"isCompactSummary":true}
+{"type":"user","uuid":"x-drop3","timestamp":"2026-03-10T09:02:44Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"SIDECHAIN-DROP coordinator prompt to a subagent"},"isSidechain":true}
+{"type":"user","uuid":"x-drop4","timestamp":"2026-03-10T09:02:45Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"<bash-stdout>BASHOUT-DROP</bash-stdout>"}}
+{"type":"user","uuid":"x-drop5","timestamp":"2026-03-10T09:02:46Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"<local-command-stdout>LOCALOUT-DROP</local-command-stdout>"}}
+{"type":"user","uuid":"x-drop6","timestamp":"2026-03-10T09:02:47Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"<task-notification>TASKNOTE-DROP</task-notification>"}}
+{"type":"user","uuid":"x-drop7","timestamp":"2026-03-10T09:02:48Z","cwd":"/Users/test/my-project","message":{"role":"user","content":"<weird-wrapper>UNKNOWNTAG-DROP</weird-wrapper>"}}
+{"type":"user","uuid":"x-null","timestamp":"2026-03-10T09:02:50Z","cwd":"/Users/test/my-project","message":{"role":"user","content":null}}
+{"type":"user","uuid":"x-sdk1","timestamp":"2026-03-10T09:02:51Z","entrypoint":"sdk-cli","cwd":"/Users/test/my-project","message":{"role":"user","content":"<command-name>/usage</command-name>\n<command-message>usage</command-message> SDKCLI-DROP"}}
+{"type":"user","uuid":"x-sdk2","timestamp":"2026-03-10T09:02:52Z","entrypoint":"sdk-cli","cwd":"/Users/test/my-project","message":{"role":"user","content":"SDKCLI-KEEP a plain prompt sent through the SDK"}}
 {"type":"assistant","uuid":"str-a3","timestamp":"2026-03-10T09:03:00Z","cwd":"/Users/test/my-project","message":{"role":"assistant","content":"ASSISTANT-STRING: a reply stored as a plain string."}}

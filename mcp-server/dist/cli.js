@@ -280,6 +280,7 @@ function walkDir(dir, ext = ".md") {
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
+      if (entry.name === "backups" && path.basename(dir) === "chat-history") continue;
       results.push(...walkDir(fullPath, ext));
     } else if (entry.name.endsWith(ext)) {
       results.push(fullPath);
@@ -20729,6 +20730,7 @@ function hashDirectory(dirPath) {
       const rel = relBase ? path2.join(relBase, entry.name) : entry.name;
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
+        if (entry.name === "backups" && path2.basename(current) === "chat-history") continue;
         walk(full, rel);
       } else if (entry.isFile() && !SKIP_FILES.has(entry.name)) {
         const content = fs2.readFileSync(full);
@@ -41025,7 +41027,7 @@ function resolveKgPath(config2, params, cwd = process.cwd()) {
 }
 
 // src/cli.ts
-var SERVER_VERSION = true ? "0.7.11" : (() => {
+var SERVER_VERSION = true ? "0.7.12" : (() => {
   try {
     return null.version;
   } catch {

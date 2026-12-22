@@ -5,6 +5,9 @@
 # tool results. extract_claude.py used to iterate the string as characters,
 # get empty text, and silently drop every plain prompt. Both forms must now
 # reach the output, and a whitespace-only string must still be skipped.
+# Fixing that exposed records Claude Code writes itself (system notes, shell
+# output, subagent prompts, compaction summaries), which used to be dropped
+# only by accident. Those must stay out, with the skips reported.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -72,10 +75,57 @@ else
 fi
 
 USER_COUNT=$(grep -c '^### Message [0-9]*: User' "$OUT" || true)
-if [ "$USER_COUNT" = "3" ]; then
-  pass "exactly 3 user messages written"
+if [ "$USER_COUNT" = "6" ]; then
+  pass "exactly 6 user messages written"
 else
-  fail "expected 3 user messages, got $USER_COUNT"
+  fail "expected 6 user messages, got $USER_COUNT"
+fi
+
+# Records the user really did: kept. The shell command is shown as "! cmd".
+if grep -q "SDKCLI-KEEP" "$OUT"; then
+  pass "plain prompt from an sdk-cli record is kept"
+else
+  fail "plain sdk-cli prompt was dropped"
+fi
+
+for marker in PASTED-KEEP; do
+  if grep -q "$marker" "$OUT"; then
+    pass "user-authored record $marker is extracted"
+  else
+    fail "user-authored record $marker was dropped"
+  fi
+done
+if grep -qF '! echo BASHIN-KEEP' "$OUT"; then
+  pass "typed shell command is kept and shown as '! cmd'"
+else
+  fail "typed shell command was dropped or not rendered as '! cmd'"
+fi
+
+# Records Claude Code writes itself, and shell output: must NOT be extracted.
+for marker in META-DROP COMPACT-DROP SIDECHAIN-DROP BASHOUT-DROP LOCALOUT-DROP TASKNOTE-DROP UNKNOWNTAG-DROP SDKCLI-DROP; do
+  if grep -q "$marker" "$OUT"; then
+    fail "non-prompt record $marker leaked into the output"
+  else
+    pass "non-prompt record $marker is skipped"
+  fi
+done
+
+# Skips are reported, never silent.
+for reason in meta=1 compaction-summary=1 subagent-prompt=1 tag:bash-stdout=1 \
+              tag:local-command-stdout=1 tag:task-notification=1 tag:weird-wrapper=1 sdk-cli-command=1; do
+  if grep -q "skipped non-prompt user records:.*$reason" "$TEST_DIR/run.log"; then
+    pass "skip report includes $reason"
+  else
+    fail "skip report is missing $reason"
+  fi
+done
+
+# "content": null on one record must not abort the whole file: the final
+# assistant record sits after it in the fixture.
+if grep -q "ASSISTANT-STRING" "$OUT"; then
+  pass "a null-content record does not abort the rest of the file"
+else
+  fail "a null-content record aborted the file"
 fi
 
 echo ""

@@ -4430,6 +4430,119 @@ describe("upgrade category: missing-root-readme (ENH-064)", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// v0.7.12: "chat-history-refilter" upgrade category
+//
+// Claude chat history extracted before v0.7.12 is missing the plain-text prompts
+// the user typed. Apply copies chat-history into chat-history/backups/ and marks
+// the upgrade "backed-up" so it runs once and never repeats; the repair itself
+// happens the next time /kmgraph:kmg-extract-chat runs.
+// ---------------------------------------------------------------------------
+
+describe("upgrade category: chat-history-refilter (v0.7.12)", () => {
+  const STATE_FILE = ".kmg-extract-state.json";
+
+  async function inspectCategories(): Promise<string[]> {
+    const result = await handleUpgrade({});
+    const parsed = JSON.parse(result.content[0].text);
+    return (parsed.upgrades as Array<{ category: string }>).map((u) => u.category);
+  }
+
+  function seedDay(kgRoot: string, rel = "2026-03/2026-03-10-claude.md"): string {
+    const p = path.join(kgRoot, "chat-history", rel);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, "### Message 1: Assistant\n<!-- uuid: a1 -->\nhello\n", "utf-8");
+    return p;
+  }
+
+  function writeState(kgRoot: string, state: Record<string, unknown>): void {
+    fs.writeFileSync(path.join(kgRoot, "chat-history", STATE_FILE), JSON.stringify(state), "utf-8");
+  }
+
+  function setup(name: string): string {
+    const kgRoot = makeTempDir(name);
+    tempDirs.push(kgRoot);
+    scaffoldKg(kgRoot);
+    mockActiveKg(kgRoot);
+    return kgRoot;
+  }
+
+  it("fires when a local Claude day exists and nothing is stamped", async () => {
+    const kgRoot = setup("refilter-fires");
+    seedDay(kgRoot);
+    expect(await inspectCategories()).toContain("chat-history-refilter");
+  });
+
+  it("counts split parts (YYYY-MM-DD/YYYY-MM-DD-claude-part-NN.md)", async () => {
+    const kgRoot = setup("refilter-split");
+    seedDay(kgRoot, "2026-03-10/2026-03-10-claude-part-01.md");
+    expect(await inspectCategories()).toContain("chat-history-refilter");
+  });
+
+  it("does not fire once the stamp is true, skipped or backed-up", async () => {
+    const kgRoot = setup("refilter-stamped");
+    seedDay(kgRoot);
+    for (const v of [true, "skipped", "backed-up"]) {
+      writeState(kgRoot, { refilter_0712_done: v });
+      expect(await inspectCategories()).not.toContain("chat-history-refilter");
+    }
+  });
+
+  it("ignores copies under chat-history/backups", async () => {
+    const kgRoot = setup("refilter-backups-only");
+    seedDay(kgRoot, "backups/test-kg-2026-12-20-120000/2026-03/2026-03-10-claude.md");
+    expect(await inspectCategories()).not.toContain("chat-history-refilter");
+  });
+
+  it("does not fire with no chat files, or with only cloud files", async () => {
+    const kgRoot = setup("refilter-none");
+    expect(await inspectCategories()).not.toContain("chat-history-refilter");
+    seedDay(kgRoot, "2026-03/2026-03-10-claude-cloud-20261221140000.md");
+    expect(await inspectCategories()).not.toContain("chat-history-refilter");
+  });
+
+  it("apply backs up into chat-history/backups, marks it done, runs once and never nests backups", async () => {
+    const kgRoot = setup("refilter-apply");
+    const day = seedDay(kgRoot);
+    const original = fs.readFileSync(day, "utf-8");
+    expect(await inspectCategories()).toContain("chat-history-refilter");
+
+    const applied = await handleUpgrade({ apply: ["chat-history-refilter"] });
+    expect(applied.isError).toBeUndefined();
+    expect(applied.content[0].text).toContain("[chat-history-refilter]");
+
+    const backupsRoot = path.join(kgRoot, "chat-history", "backups");
+    const made = fs.readdirSync(backupsRoot).filter((d) => /^test-kg-\d{4}-\d{2}-\d{2}-\d{6}/.test(d));
+    expect(made).toHaveLength(1);
+    expect(fs.readFileSync(path.join(backupsRoot, made[0], "2026-03", "2026-03-10-claude.md"), "utf-8")).toBe(original);
+    expect(fs.existsSync(path.join(backupsRoot, made[0], "backups"))).toBe(false);
+    expect(fs.readFileSync(day, "utf-8")).toBe(original);                        // the live day is untouched
+
+    const state = JSON.parse(fs.readFileSync(path.join(kgRoot, "chat-history", STATE_FILE), "utf-8"));
+    expect(state.refilter_0712_done).toBe("backed-up");
+    expect(await inspectCategories()).not.toContain("chat-history-refilter");    // runs once
+  });
+
+  it("apply keeps the newest 5 of its own graph's backups and never touches another graph's", async () => {
+    const kgRoot = setup("refilter-prune");
+    seedDay(kgRoot);
+    const backupsRoot = path.join(kgRoot, "chat-history", "backups");
+    const own = ["01", "02", "03", "04", "05", "06"].map((n) => `test-kg-2026-01-${n}-000000`);
+    const others = ["test-kg-web-2026-01-01-000000", "zeta-2026-01-01-000000"];
+    for (const d of [...own, ...others]) fs.mkdirSync(path.join(backupsRoot, d), { recursive: true });
+
+    await handleUpgrade({ apply: ["chat-history-refilter"] });
+
+    const left = fs.readdirSync(backupsRoot);
+    const ownLeft = left.filter((d) => /^test-kg-\d{4}-\d{2}-\d{2}-\d{6}(-\d+)?$/.test(d));
+    expect(ownLeft).toHaveLength(5);
+    expect(ownLeft).not.toContain("test-kg-2026-01-01-000000");                  // the oldest were pruned
+    expect(ownLeft).not.toContain("test-kg-2026-01-02-000000");
+    expect(ownLeft.some((d) => !own.includes(d))).toBe(true);                    // the new backup survived
+    for (const d of others) expect(left).toContain(d);                           // other graphs untouched
+  });
+});
+
 describe("frontmatter-schema (ENH-062)", () => {
   function seed(kgRoot: string): string {
     fs.mkdirSync(path.join(kgRoot, "issues", "issue-14"), { recursive: true });

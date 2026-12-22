@@ -24,6 +24,54 @@ def _dedup_key(uuid, timestamp, content) -> str:
         return uuid
     return hashlib.sha256(f"{timestamp}:{content}".encode('utf-8')).hexdigest()[:16]
 
+# Leading tags that mark a plain-string user record as something the user
+# actually did (a slash command or a pasted block). `bash-input` is also kept
+# but rendered separately. Any other leading tag is a Claude Code wrapper
+# (<task-notification>, <system-reminder>, <bash-stdout>, ...) and is skipped.
+_USER_KEEP_TAGS = frozenset({'command-name', 'command-message', 'command-args', 'pasted_content'})
+_LEADING_TAG_RE = re.compile(r'<([A-Za-z][\w:-]*)')
+_BASH_INPUT_RE = re.compile(r'<bash-input>(.*?)</bash-input>', re.DOTALL)
+
+
+def _classify_user_string(obj: dict, text: str):
+    """Decides whether a plain-string user record is something the user did.
+
+    Returns (text_to_keep, None) or (None, skip_reason).
+
+    Fixing issue #270 made every string-content user record reach this code,
+    including ones Claude Code writes itself. Those used to be dropped only
+    because iterating a string yields characters, so they need an explicit
+    rule now. Shell *output* (<bash-stdout>, <local-command-stdout>) is
+    skipped on purpose: it was never extracted before, and it is where env
+    dumps and tokens land. Unknown leading tags are skipped by default
+    because Claude Code keeps adding new wrapper tags; the caller reports
+    skip counts so a wrongly skipped record is never silent.
+    """
+    if obj.get('isMeta'):
+        return None, 'meta'
+    if obj.get('isCompactSummary'):
+        return None, 'compaction-summary'
+    if obj.get('isSidechain'):
+        # A subagent's own log: the "user" turn is the coordinator's prompt,
+        # not something the human typed. Only the subagent's replies were
+        # ever extracted (ddeb1016), so keep it that way.
+        return None, 'subagent-prompt'
+    m = _LEADING_TAG_RE.match(text.lstrip())
+    if not m:
+        return text, None
+    tag = m.group(1)
+    # A program (the career-ops web app polling `/usage`) launched this slash
+    # command; the human did not. Plain prompts from sdk-cli are still kept.
+    if obj.get('entrypoint') == 'sdk-cli' and tag in ('command-name', 'command-message', 'command-args'):
+        return None, 'sdk-cli-command'
+    if tag == 'bash-input':
+        b = _BASH_INPUT_RE.search(text)
+        return (f"! {b.group(1).strip()}" if b else text), None
+    if tag in _USER_KEEP_TAGS:
+        return text, None
+    return None, f'tag:{tag}'
+
+
 def _parse_ts(ts: str) -> Optional[float]:
     """Parses an ISO 8601 timestamp string to a UTC epoch float, tolerating
     truncated formats (no ms, no Z) as written by the extraction script and
@@ -55,7 +103,9 @@ def parse_metadata_from_file(file_path: str) -> tuple[Optional[float], int]:
     last_ts = None
     last_idx = 0
     try:
-        with open(file_path, 'r', encoding='utf-8') as f:
+        # errors='replace': the 10 KB tail seek can land inside a multi-byte character, and a strict read
+        # would raise, return (None, 0) and make the caller overwrite the whole day.
+        with open(file_path, 'r', encoding='utf-8', errors='replace') as f:
             # Read last few KB for efficiency
             f.seek(0, os.SEEK_END)
             size = f.tell()
@@ -72,6 +122,18 @@ def parse_metadata_from_file(file_path: str) -> tuple[Optional[float], int]:
             idx_matches = re.findall(r'### Message (\d+):', tail)
             if idx_matches:
                 last_idx = int(idx_matches[-1])
+
+            if not ts_matches:
+                # The last message is longer than the 10 KB tail: scan the whole file so the
+                # caller does not mistake a long final message for "no existing file".
+                f.seek(0)
+                full = f.read()
+                all_ts = re.findall(r'\*\*Timestamp:\*\* ([\d\-T:\.\+Z]+)', full)
+                if all_ts:
+                    last_ts = _parse_ts(all_ts[-1])
+                all_idx = re.findall(r'### Message (\d+):', full)
+                if all_idx:
+                    last_idx = int(all_idx[-1])
     except Exception as e:
         print(f"Warning: Could not parse metadata from {file_path}: {e}")
     return last_ts, last_idx
@@ -144,6 +206,7 @@ def extract_claude_sessions(days_back=None, date_filter=None, after_date=None,
     Returns a list of processing results.
     """
     results = []
+    skipped_user_strings: Dict[str, int] = {}  # reason -> count, reported below
     # Find all project directories
     projects_dir = claude_projects_dir or CLAUDE_PROJECTS_DIR
     project_dirs = glob.glob(os.path.join(projects_dir, "*"))
@@ -223,7 +286,9 @@ def extract_claude_sessions(days_back=None, date_filter=None, after_date=None,
 
                             parsed_msg = None
                             if obj.get('type') == 'user' and 'message' in obj:
-                                content = obj['message'].get('content', [])
+                                # `or []`: an explicit "content": null would
+                                # otherwise raise below and abort the whole file.
+                                content = obj['message'].get('content') or []
                                 # Claude Code stores a typed prompt (and a
                                 # slash-command invocation) as a plain string,
                                 # and only uses a list of blocks when the turn
@@ -232,7 +297,10 @@ def extract_claude_sessions(days_back=None, date_filter=None, after_date=None,
                                 # none of them dicts, so every plain prompt used
                                 # to come out empty and be skipped (issue #270).
                                 if isinstance(content, str):
-                                    text = content
+                                    text, skip_reason = _classify_user_string(obj, content)
+                                    if skip_reason:
+                                        skipped_user_strings[skip_reason] = skipped_user_strings.get(skip_reason, 0) + 1
+                                        text = ''
                                 else:
                                     text = ''.join(i.get('text', '') for i in content if isinstance(i, dict))
                                 if text.strip():
@@ -243,7 +311,7 @@ def extract_claude_sessions(days_back=None, date_filter=None, after_date=None,
                                         'uuid': _dedup_key(obj.get('uuid'), obj.get('timestamp'), text),
                                     }
                             elif obj.get('type') == 'assistant' and 'message' in obj:
-                                content_list = obj['message'].get('content', [])
+                                content_list = obj['message'].get('content') or []
                                 if isinstance(content_list, str):
                                     # Same guard as the user branch: a string
                                     # would otherwise be iterated as characters.
@@ -303,6 +371,13 @@ def extract_claude_sessions(days_back=None, date_filter=None, after_date=None,
             print(f"  {count} session file(s) from {cwd_path}")
         print("  If this isn't what you meant, re-run with a more specific "
               "--project value (e.g. a worktree's own name).")
+
+    # Never silent about records the string-content filter dropped: if Claude
+    # Code adds a new wrapper tag that is really user text, this is where the
+    # maintainer sees it (tag:<name>) instead of losing it without a trace.
+    if skipped_user_strings:
+        summary = ", ".join(f"{r}={n}" for r, n in sorted(skipped_user_strings.items()))
+        print(f"NOTE: skipped non-prompt user records: {summary}")
 
     # Group by date
     from collections import defaultdict
@@ -488,7 +563,7 @@ def extract_claude_sessions(days_back=None, date_filter=None, after_date=None,
                 # touched until this point, so a failure during the write
                 # above would have left both fully intact.
                 for root, dirs, files in os.walk(OUTPUT_DIR):
-                    dirs[:] = [d for d in dirs if not d.startswith('.') and d != 'scripts']
+                    dirs[:] = [d for d in dirs if not d.startswith('.') and d not in ('scripts', 'backups')]
                     if filename in files:
                         stray_path = os.path.join(root, filename)
                         if os.path.abspath(stray_path) != os.path.abspath(output_path):

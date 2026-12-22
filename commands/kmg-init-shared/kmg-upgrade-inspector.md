@@ -1444,3 +1444,18 @@ Before issue-31's fix, `/kmgraph:kmg-handoff` wrote every package to `<repoRoot>
 - Gated behind the wizard's existing per-item yes/no in the Apply/Choose/Skip menu — same consent model as every other bash-only-detected item in this file (e.g. Wiki pass above); no separate confirmation flow.
 - Idempotent: re-running after successful deployment finds `.gemini/kmgraph-upgrade-check.sh` already present and skips this check silently.
 - Additive only: never removes or overwrites a pre-existing hand-written `hooks.SessionStart` entry — only our own prior `"kmgraph-upgrade-check"`-named entry is replaced in place.
+
+#### s. Claude chat history extracted before v0.7.12 (v0.7.12 — issue #270)
+
+**Purpose:** Back up Claude chat history that was saved by a version of the extractor that dropped the plain-text messages you typed, and hand the actual repair to `/kmgraph:kmg-extract-chat`.
+
+Before v0.7.12, `extract_claude.py` read a typed prompt (which Claude Code stores as a plain string) one character at a time and silently dropped it, so saved days are missing your side of the conversation. The repair needs the project scope and your consent, so this category does not run it; it only takes the backup and marks itself done so it never shows again.
+
+**Detection:** fully MCP-covered — this category is emitted by `kg_upgrade` inspect (`chat-history-refilter` in `upgrades[]`) and has no bash fallback. It fires only when `chat-history/` holds a local Claude day file (`YYYY-MM-DD-claude.md` or `-claude-part-NN.md`, never `-claude-cloud*.md` and never anything under `chat-history/backups/`) and `chat-history/.kmg-extract-state.json` has no `refilter_0712_done` set to `true`, `"skipped"` or `"backed-up"`.
+
+**Apply:** included in the batched `kg_upgrade apply: [...]` call like any other MCP-covered category. It sets no `_mcp_covered_*` flag and does **not** require `confirmBackfix` — it only copies files. It copies `chat-history/` into `chat-history/backups/<graph-name>-<YYYY-MM-DD-HHMMSS>/` (never copying `backups/` into itself, newest 5 of this graph's backups kept), verifies the copy, then writes `refilter_0712_done: "backed-up"` to the state file. The repair itself runs the next time `/kmgraph:kmg-extract-chat` runs: its Step 0.5 shows a notice, asks for the project scope, and only then repairs.
+
+**Safety rules:**
+- Never edits a saved day: this category only copies and writes one key into `.kmg-extract-state.json`.
+- Runs once — after apply the item no longer appears, whether or not the repair has happened yet.
+- `chat-history/backups/` is inside the already-gitignored `chat-history/`; the extractor, health check, search, index and sensitive-data scan all skip it.

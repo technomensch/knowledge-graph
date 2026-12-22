@@ -49,10 +49,12 @@ function draftFromFile(filePath: string): ExtractCandidate {
   };
 }
 
-function collectMarkdownFiles(sourcePath: string): string[] {
+export function collectMarkdownFiles(sourcePath: string): string[] {
   const stat = fs.statSync(sourcePath);
   if (stat.isFile()) return sourcePath.endsWith(".md") ? [sourcePath] : [];
   return fs.readdirSync(sourcePath, { withFileTypes: true }).flatMap((entry) => {
+    // chat-history/backups holds copies of chat-history (0.7.12): never extract from them.
+    if (entry.isDirectory() && entry.name === "backups" && path.basename(sourcePath) === "chat-history") return [];
     const full = path.join(sourcePath, entry.name);
     return entry.isDirectory() ? collectMarkdownFiles(full) : entry.isFile() && full.endsWith(".md") ? [full] : [];
   });
