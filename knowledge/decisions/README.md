@@ -4,8 +4,8 @@
 
 Formal documentation of significant architecture decisions.
 
-**Total ADRs:** 74
-**Last Updated:** 2026-08-23
+**Total ADRs:** 75
+**Last Updated:** 2026-12-22
 
 ---
 
@@ -17,6 +17,7 @@ Formal documentation of significant architecture decisions.
 
 ## All ADRs (Chronological)
 
+- [ADR-074: Safe repair of Claude chat history, backups inside chat-history, and separate cloud-session files](ADR-074-safe-chat-history-repair-backups-and-separate-cloud-files.md) — **Status:** Accepted — Repair old output per day without ever shrinking one, back up into the gitignored `chat-history/backups/`, plain `--rebuild` backs up first and only warns, `kg_upgrade` runs once, and cloud sessions are exported as separate time-stamped files that are never committed or merged.
 - [ADR-073: Store GitHub traffic history in a separate private metrics repo](ADR-073-store-github-traffic-history-in-a-separate-private-metrics-repo.md) — **Status:** Accepted — Private `technomensch/kmgraph-metrics` repo with a weekly Actions collector keeps GitHub traffic history beyond the 14-day API window without exposing data in the public repo.
 - [ADR-072: Meta-Issue Tracking Pattern for Complex Problems](ADR-072-meta-issue-tracking-pattern.md) — **Status:** Accepted — Generalized pattern for documenting complex, multi-attempt problems (2+ SOP 0 criteria) via `/kmgraph:kmg-meta-issue`; auto-triggered from the stuck-work-escalation skill at 3 and 5 attempts.
 - [ADR-071: Retire kmg-update-graph/kmg-sync-all, Consolidate Extraction into kmg-backfill and kg_extract](ADR-071-retire-kmg-update-graph-sync-all-consolidate-extraction-kmg-backfill.md) — **Status:** Accepted — Retires the `kmg-update-graph` and `kmg-sync-all` commands and consolidates extraction into `kmg-backfill` and `kg_extract`.

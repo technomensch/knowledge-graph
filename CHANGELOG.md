@@ -9,6 +9,26 @@ All notable changes to the Knowledge Plugin will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.12] — 2026-12-22
+
+### Added
+- First-run repair for Claude chat history saved before this version (#270). `/kmgraph:kmg-extract-chat` Step 0.5 now runs one script, `repair_chat_history.py`, scoped to a project you confirm. It copies `chat-history/` into `chat-history/backups/` first and, per saved day, rebuilds only when nothing already saved would be lost, otherwise adds just the missing messages, and otherwise leaves the day alone and lists it. After every change it re-checks that no saved message is gone and restores the day from the backup if one is.
+- `chat-history-refilter` category in `kg_upgrade`: copies `chat-history/` into `chat-history/backups/` and marks itself done, so it runs once and never reappears; the repair itself runs from `/kmgraph:kmg-extract-chat`.
+- Cloud-session export (ENH-066): run inside a Claude Code cloud session, `/kmgraph:kmg-extract-chat` asks for the scope (`--project` and a date option; same options as a local run, and it asks before reading anything), reads your cloud sessions, and hands back the chat files as a download (one `.md`, or a zip that mirrors `chat-history/`) with instructions for where to put them. Cloud files are separate, time-stamped `YYYY-MM-DD-claude-cloud-<export time>.md` files, never merged into local days and never committed; the next normal local run removes from the cloud files any message already saved in a local day or an earlier export (your local days are only read). New scripts: `extract_claude_cloud.py`, `dedupe_cloud_chat.py`, `package_cloud_chat.py`. Project threads work too: your typed messages and the replies posted into a thread are kept, and the command also reads the project's thread list. Known gaps: multiple-choice questions Claude asks you (`AskUserQuestion`, and a thread's decision cards) and the option you picked are not exported, and neither are messages in the main project chat that don't start a thread. Cloud sessions from before about mid-July often carry no original timestamps, so their messages are skipped and counted (`no-id-or-time`) and those sessions export empty; your local files still hold those days.
+- `check_extraction_health.py --day-safety OLD NEW` (rebuild / merge / current / skip for one day) and `--restore-day DATE BACKUP CHAT` (puts a day back from a backup, refusing a missing backup or BACKUP equal to CHAT).
+
+### Changed
+- A plain `--rebuild` now takes a verified full backup of `chat-history/` into `chat-history/backups/` first (newest 5 kept) and refuses to run if it cannot, then prints a per-day check against that backup (safe / lost N messages / can't verify). It never restores or deletes anything by itself.
+- Records Claude Code writes itself (system notes, task notifications, compaction summaries, subagent prompts, shell output, slash commands run by a program) are skipped and counted in a `NOTE: skipped non-prompt user records` line, so a wrongly skipped prompt is never silent.
+- `chat-history/backups/` is skipped by the extractor, the health check, search, the search index, the sensitive-data scan, `kg_extract` and `kg_compare_graphs`. Local Claude day files are matched by exact name (`YYYY-MM-DD-claude.md`, `-claude-part-NN.md`).
+- A brand-new install is stamped as already current, so it never sees the repair notice or the `kg_upgrade` item.
+
+### Fixed
+- `--rebuild` no longer hides other sources' files: it used to move the whole shared `YYYY-MM-DD/` split folder aside, which also hid Gemini, Codex and cloud parts. When the folder holds anything besides this date's Claude parts, only the Claude parts are moved aside.
+- Claude chat extraction dropped every message you typed as plain text (#270). Claude Code stores a typed prompt as a plain string; the extractor read it one character at a time and found nothing.
+- A `"content": null` record no longer aborts the whole file.
+- Incremental extraction no longer overwrites a day whose last message is longer than 10 KB, or whose 10 KB tail starts inside a multi-byte character; either one used to make it treat the file as new and drop saved messages.
+
 ## [0.7.11] — 2026-10-17
 
 ### Added

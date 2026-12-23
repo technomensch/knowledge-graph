@@ -1,7 +1,7 @@
 # Meta-Issue: Chat-Extraction Reliability Saga
 
 **Domain:** data / debugging
-**Scope:** v0.6.16 → v0.6.18 (ongoing); all three extractors (Claude, Gemini, Codex) as of the 2026-07-09 umbrella consolidation. v0.6.17 merged 2026-07-10 (PR #162); post-merge review findings pushed the saga's active scope to v0.6.18.
+**Scope:** v0.6.16 → v0.7.12 (ongoing); all three extractors (Claude, Gemini, Codex) as of the 2026-07-09 umbrella consolidation. v0.6.17 merged 2026-07-10 (PR #162); post-merge review findings pushed the saga's active scope to v0.6.18.
 **Created:** 2026-07-08
 **Status:** ✅ Resolved and merged to `main`. All 6 post-merge regression findings fixed, PR #164 merged `c968c1d5` (2026-07-11) — full extraction suite green (9 files, 79 assertions, 0 failures). v0.6.17 merged (PR #162, `8c56070a`, 2026-07-10); a post-merge Fable review the same day found these 6 correctness bugs in the shipped code (see "Post-Merge Regression Findings" below), all closed and now live on `main`. **Note:** the unrelated `kg-config-silent-overwrite` fix (`ac70b490`) was merged onto this same branch (`v0.6.18-fix-extraction-regressions`) per an explicit user decision on 2026-07-10 to ship both as one combined release rather than two — different root cause/subsystem, same branch and version number now. See `knowledge/issues/kg-config-silent-overwrite/`. No GitHub tracking issue exists for this saga (tracked purely in the KG via [ENH-038](../../enhancements/ENH-038/ENH-038-specification.md)); the `kg-config-silent-overwrite` sibling's GitHub issue [#163](https://github.com/technomensch/knowledge-graph/issues/163) auto-closed on this same merge.
 **Tracked under:** single umbrella [ENH-038](../../enhancements/ENH-038/ENH-038-specification.md) — this saga was previously split across six ENH numbers (038/043/044/045/046/047); consolidated 2026-07-09 because one feature area ("extract chat history reliably") should not be scattered across six disconnected files. Each bug's full original spec is preserved under `attempts/NNN-enh-0NN/specification.md`.
@@ -26,8 +26,9 @@
 Extraction of Claude Code chat history into `knowledge/chat-history/` keeps losing or misfiling messages. What began (in v0.6.16) as a subagent message-loss bug has, across several sessions, turned out to be a cluster of independent defects in the extraction pipeline rather than a single fault — culminating (v0.6.17, dogfooding) in the discovery that a whole session `.jsonl` is date-bucketed by its first message's timestamp, so any session spanning multiple calendar days misfiles its later-day content under the start date.
 
 **Current Status:**
-- **Attempts:** 7 rounds logged (see implementation-log.md)
+- **Attempts:** 10 rounds logged (see implementation-log.md)
 - **Latest Understanding:** ENH-047 (first-timestamp-only date derivation in `extract_claude_sessions()`) is **✅ Fixed (v0.6.17)** — per-message UTC-date bucketing implemented, tested (16/16, including the mandatory ADR-044 split-day interaction), and verified against real data (exact parity 987/987 across 4 dates, 25 real multi-day files correctly handled). Distinct from the incremental-append/rebuild defect (ENH-043) and the subagent-loss defect (ENH-038). ENH-044 (Gemini project-scoping) is **✅ Fixed (v0.6.17)** — `.json`/`.jsonl` scoping shipped first (`bf1cb51c`/`1b2269cf`), then a real-data test found the `.pb`/hash-dir contamination vector was still open; fixed fail-closed (ADR-062, `126d98ce`/`faa393d6`) and re-verified against real data.
+- **Third wave (issue #270, v0.7.12):** reopened 2026-12-20. Typed prompts were dropped (Claude Code stores them as plain strings) and the first fix let in records Claude Code writes itself. Fixed on branch `v0.7.12-fix-extraction-string-content`, PR pending: a classifier, a scoped repair with a verified backup that never shrinks a day, a first-run notice and a once-only `kg_upgrade` item, and a safer `--rebuild`. See Attempt 010 and ADR-074.
 - **Next Steps:** Re-baseline extraction now that both ENH-047 and ENH-044 are resolved; revisit Attempt-1's "wrong session captured" symptom, still not root-caused.
 
 ---
@@ -43,7 +44,8 @@ Full detail for each: [implementation-log.md](implementation-log.md). Original p
 5. **ENH-044 (v0.6.17)** — Fixed — Gemini `--project` filter. `.json`/`.jsonl` scoping shipped first (`bf1cb51c` fix, `1b2269cf` test), then real-data testing found `.pb`/hash-named-directory contamination was still possible; fixed fail-closed (ADR-062, `126d98ce` fix, `faa393d6` test) and re-verified against real `~/.gemini/` data — the previously-confirmed `career-prism` contamination no longer appears.
 6. **ENH-045 (v0.6.17)** — Fixed — Codex incremental mtime-skip bug, mirrored from the Claude fix in ENH-038.
 7. **ENH-046 (v0.6.17)** — Fixed — Gemini `.pb` sessions dated by file mtime instead of content; `_find_epoch_hint()` heuristic added.
-8. **Post-merge regression fixes (v0.6.18, this branch, 2026-07-11)** — Fixed — all 6 findings from the post-merge Fable review (see section above): rebuild/overwrite write-path safety (`write_atomic`/`backup_aside`), Gemini fail-open scoping closed, `.pb` dating degradation made loud + outlier-bounded, leading-untimestamped test coverage added, `--rebuild` unsupported-source warning added. Full detail: [implementation-log.md](implementation-log.md).
+8. **Post-merge regression fixes (v0.6.18, 2026-07-11)** — Fixed — all 6 findings from the post-merge Fable review (see section above): rebuild/overwrite write-path safety (`write_atomic`/`backup_aside`), Gemini fail-open scoping closed, `.pb` dating degradation made loud + outlier-bounded, leading-untimestamped test coverage added, `--rebuild` unsupported-source warning added. Full detail: [implementation-log.md](implementation-log.md).
+9. **Typed prompts dropped, and what the first fix let in (v0.7.12, issue #270, 2026-12-22)** — Fixed on the v0.7.12 branch, PR pending — classifier that keeps what the user did and counts what it skips, a project-scoped repair with a verified backup that restores any day that would lose a message, a once-only `kg_upgrade` item, and a `--rebuild` that backs up first. Detail: `attempts/010-issue-270/`, `implementation-log.md` Attempt 010, ADR-074.
 
 ---
 
@@ -80,6 +82,7 @@ The umbrella requirement: `kmg-extract-chat` must extract every real message, un
 | Post-merge Finding 4 | `.pb` dating degradation to mtime must never be silent; outlier candidates must not mis-date the session — ✅ met |
 | Post-merge Finding 5 | Leading-untimestamped backfill path must have test coverage — ✅ met |
 | Post-merge Finding 6 | `--rebuild` must never silently no-op for an unsupported source — ✅ met |
+| Issue #270 | Typed prompts must be extracted; records Claude Code writes itself must not be; old history must be repaired without ever losing a saved message — ✅ met on the v0.7.12 branch |
 | ENH-047 | Every message must file under its **own** date, even in sessions spanning multiple days — ✅ met |
 
 ## What Has Worked

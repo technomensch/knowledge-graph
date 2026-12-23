@@ -68,6 +68,7 @@ const APPLY_ORDER = [
   "stale-fts5-index-format",   // issue-55 backfix: search-index relocation, order-independent of the others
   "stale-handoff-packages-location",   // issue-56 backfix: file relocation, order-independent of the others
   "missing-root-readme",   // ENH-064 backfix: additive file backfill, order-independent of the others
+  "chat-history-refilter",   // v0.7.12: backup + hand-off for pre-0.7.12 Claude chat history; runs once (own stamp), order-independent
   "frontmatter-schema",   // ENH-062: schema migration; own consent flag, never shares confirmBackfix
   "platform-split",
 ];
@@ -1931,6 +1932,92 @@ function applyMissingRootReadme(kgPath: string): string {
   return `Copied attribution README to ${readmePath}`;
 }
 
+const CHAT_BACKUP_DIR = "backups";
+const CHAT_STATE_FILE = ".kmg-extract-state.json";
+
+function hasClaudeChatFiles(dir: string): boolean {
+  if (!fs.existsSync(dir)) return false;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== CHAT_BACKUP_DIR && !entry.name.startsWith(".") && hasClaudeChatFiles(full)) return true;
+    } else if (entry.isFile() && /^\d{4}-\d{2}-\d{2}-claude(-part-\d+)?\.md$/.test(entry.name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function readChatState(chat: string): Record<string, unknown> {
+  try {
+    const s = JSON.parse(fs.readFileSync(path.join(chat, CHAT_STATE_FILE), "utf-8"));
+    return s && typeof s === "object" && !Array.isArray(s) ? s : {};
+  } catch {
+    return {};
+  }
+}
+
+function chatRefilterHandled(chat: string): boolean {
+  const v = readChatState(chat).refilter_0712_done;
+  return v === true || v === "skipped" || v === "backed-up";
+}
+
+function checkChatHistoryRefilter(kgPath: string): UpgradeItem[] {
+  const chat = path.join(kgPath, "chat-history");
+  if (!hasClaudeChatFiles(chat) || chatRefilterHandled(chat)) return [];
+  return [{
+    category: "chat-history-refilter",
+    description: "Claude chat history was extracted by a version that skipped plain-text prompts",
+    details: "Apply copies chat-history into chat-history/backups/ and marks this upgrade done. The repair itself runs the next time you use /kmgraph:kmg-extract-chat, which shows a notice first.",
+  }];
+}
+
+function localStamp(d: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+function countFiles(dir: string, skipBackups: boolean): number {
+  let n = 0;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (skipBackups && e.isDirectory() && e.name === CHAT_BACKUP_DIR) continue;
+    n += e.isDirectory() ? countFiles(path.join(dir, e.name), false) : 1;
+  }
+  return n;
+}
+
+function applyChatHistoryRefilter(kgPath: string, graphName: string): string {
+  const chat = path.join(kgPath, "chat-history");
+  if (!fs.existsSync(chat)) return "chat-history not found; nothing to back up.";
+  if (!hasClaudeChatFiles(chat)) return "No Claude chat history found; nothing to back up.";
+  // Never reset a finished repair or a skip back to "pending" (a stale inspect result can still call apply).
+  if (chatRefilterHandled(chat)) return "Already handled (backed up, repaired or skipped); nothing to do.";
+  const backupsRoot = path.join(chat, CHAT_BACKUP_DIR);
+  const dest = path.join(backupsRoot, `${graphName}-${localStamp()}`);
+  fs.mkdirSync(dest, { recursive: true });
+  // cpSync refuses to copy a folder into its own subfolder (verified), so copy entry by entry.
+  for (const e of fs.readdirSync(chat)) {
+    if (e === CHAT_BACKUP_DIR) continue;
+    fs.cpSync(path.join(chat, e), path.join(dest, e), { recursive: true });
+  }
+  if (countFiles(chat, true) !== countFiles(dest, false)) {
+    throw new Error(`backup verification failed; nothing was marked done. Backup: ${dest}`);
+  }
+  // Prune only this graph's own backups (exact name pattern), oldest first by name; never the one just made.
+  const own = new RegExp(`^${graphName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-\\d{4}-\\d{2}-\\d{2}-\\d{6}(-\\d+)?$`);
+  const mine = fs.readdirSync(backupsRoot, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && own.test(e.name))
+    .map((e) => path.join(backupsRoot, e.name))
+    .sort();
+  for (const old of mine.slice(0, Math.max(0, mine.length - 5))) {
+    if (old !== dest) fs.rmSync(old, { recursive: true, force: true });
+  }
+  const state = readChatState(chat);
+  state.refilter_0712_done = "backed-up";
+  fs.writeFileSync(path.join(chat, CHAT_STATE_FILE), JSON.stringify(state));
+  return `Backed up chat-history to ${dest} and marked this upgrade done. The repair runs the next time you use /kmgraph:kmg-extract-chat.`;
+}
+
 function checkStrayKnowledgeDir(kgPath: string, kgType: string | undefined): UpgradeItem[] {
   if (kgType !== "project-local") return [];
   const strayDir = path.join(kgPath, "knowledge");
@@ -2487,7 +2574,7 @@ function updateLastAppliedVersion(installedVersion: string, graphName: string): 
 // "frontmatter-schema" is gated on its own confirmFrontmatterSchema flag plus an
 // explicit frontmatterSteps list, NOT on the shared confirmBackfix; its wiring in
 // kmg-upgrade-inspector.md must be reviewed together with this category.
-export type ApplyCategory = "status-schema" | "config-location" | "plan-status-drift" | "directories" | "config" | "templates" | "platform-split" | "starter-relocation" | "stray-knowledge-dir" | "capture-corruption" | "diff-blank-reconstruction" | "stale-fts5-index-format" | "stale-handoff-packages-location" | "connect-unregistered-graph" | "missing-root-readme" | "frontmatter-schema";
+export type ApplyCategory = "status-schema" | "config-location" | "plan-status-drift" | "directories" | "config" | "templates" | "platform-split" | "starter-relocation" | "stray-knowledge-dir" | "capture-corruption" | "diff-blank-reconstruction" | "stale-fts5-index-format" | "stale-handoff-packages-location" | "connect-unregistered-graph" | "missing-root-readme" | "chat-history-refilter" | "frontmatter-schema";
 
 export interface HandleUpgradeParams {
   apply?: ApplyCategory[];
@@ -2682,7 +2769,7 @@ export async function handleUpgrade(
       result.upgrades.push({
         category: "resolution",
         description: target.error,
-        details: "Graph-dependent checks (directories, config, starter-relocation, templates, stray-knowledge-dir, capture-corruption, diff-blank-reconstruction, stale-fts5-index-format, stale-handoff-packages-location, missing-root-readme, frontmatter-schema, version-update, and the platform-split warning) were skipped.",
+        details: "Graph-dependent checks (directories, config, starter-relocation, templates, stray-knowledge-dir, capture-corruption, diff-blank-reconstruction, stale-fts5-index-format, stale-handoff-packages-location, missing-root-readme, chat-history-refilter, frontmatter-schema, version-update, and the platform-split warning) were skipped.",
       });
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     }
@@ -2707,7 +2794,7 @@ export async function handleUpgrade(
       result.upgrades.push({
         category: "resolution",
         description: `KG path not found: ${kgPath}`,
-        details: "Graph-dependent checks (directories, config, starter-relocation, templates, stray-knowledge-dir, capture-corruption, diff-blank-reconstruction, stale-fts5-index-format, stale-handoff-packages-location, missing-root-readme, frontmatter-schema, version-update, and the platform-split warning) were skipped.",
+        details: "Graph-dependent checks (directories, config, starter-relocation, templates, stray-knowledge-dir, capture-corruption, diff-blank-reconstruction, stale-fts5-index-format, stale-handoff-packages-location, missing-root-readme, chat-history-refilter, frontmatter-schema, version-update, and the platform-split warning) were skipped.",
       });
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     }
@@ -2722,6 +2809,7 @@ export async function handleUpgrade(
     result.upgrades.push(...checkStaleFts5IndexFormat(kgPath, target.name, kgType));
     result.upgrades.push(...checkStaleHandoffPackagesLocation(kgPath, kgType));
     result.upgrades.push(...checkMissingRootReadme(kgPath));
+    result.upgrades.push(...checkChatHistoryRefilter(kgPath));
     result.upgrades.push(...checkFrontmatterSchema(kgPath));
     result.upgrades.push(...checkVersionMismatch(installedVersion, kgType, config, target.name));
     const platformWarning = checkPlatformSplit(kgPath);
@@ -2903,6 +2991,13 @@ export async function handleUpgrade(
         // Adding a file that didn't exist can never destroy anything, so the
         // wizard's per-item yes/no is the only consent it needs.
         results.push(`[missing-root-readme] ${applyMissingRootReadme(kgPath)}`);
+        appliedAnyGraphDependent = true;
+        break;
+      case "chat-history-refilter":
+        // v0.7.12: no confirmBackfix gate -- it only COPIES chat-history into
+        // chat-history/backups/ and marks the upgrade done; the repair itself
+        // runs later from the extract command, which shows its own notice.
+        results.push(`[chat-history-refilter] ${applyChatHistoryRefilter(kgPath, target.name)}`);
         appliedAnyGraphDependent = true;
         break;
       case "frontmatter-schema": {
@@ -3090,11 +3185,11 @@ export function registerUpgradeTool(server: McpServer, personalScopeSession: Per
     "Inspect and apply KMGraph upgrades for MCP-only installations",
     {
       apply: z
-        .array(z.enum(["status-schema", "config-location", "plan-status-drift", "directories", "config", "templates", "platform-split", "starter-relocation", "stray-knowledge-dir", "capture-corruption", "diff-blank-reconstruction", "stale-fts5-index-format", "stale-handoff-packages-location", "connect-unregistered-graph", "missing-root-readme", "frontmatter-schema"]))
+        .array(z.enum(["status-schema", "config-location", "plan-status-drift", "directories", "config", "templates", "platform-split", "starter-relocation", "stray-knowledge-dir", "capture-corruption", "diff-blank-reconstruction", "stale-fts5-index-format", "stale-handoff-packages-location", "connect-unregistered-graph", "missing-root-readme", "chat-history-refilter", "frontmatter-schema"]))
         .optional()
         .default([])
         .describe(
-          'Categories to apply. Omit or pass [] to inspect only. Values: "status-schema", "config-location", "plan-status-drift" (issue-49 backfix: syncs a stale ~/.claude/plans/ mirror STATUS line to its already-COMPLETE knowledge/plans/ canonical -- Tier A only, auto-repairable; Tier B candidates are report-only and never auto-applied), "directories", "config", "templates", "platform-split", "starter-relocation", "stray-knowledge-dir", "capture-corruption" (issue-46 backfix: repairs files corrupted by the filename/frontmatter-double-embed bugs), "diff-blank-reconstruction" (issue-47 backfix: reconstructs blank "key files modified" session sections from git history), "stale-fts5-index-format" (issue-55 backfix: rebuilds a pre-v0.7.4 name-only search index at the collision-safe path-keyed location; non-destructive, leaves the old file in place), "stale-handoff-packages-location" (issue-56 backfix: moves pre-fix ./handoff-packages/<date>/ folders into knowledge/handoffs/<date>/; non-destructive, dedups identical files and reports rather than overwrites any that differ), "connect-unregistered-graph" (registers the current directory as a new knowledge graph when it already has decisions/ or lessons-learned/ content -- or an orphaned .kmgraph-id marker -- but isn\'t in the config registry yet; does not scaffold any new files, only attaches a registry entry to what\'s already there, then continues into any other categories requested in the same call), "missing-root-readme" (ENH-064 backfix: copies the attribution README to a registered graph\'s root when missing; non-destructive, never overwrites an existing README.md), "frontmatter-schema" (ENH-062: migrates frontmatter relationship fields to flat unambiguous wikilinks and adds status_category; inspect-first, steps approved separately via frontmatterSteps, needs its own confirmFrontmatterSchema, never covered by confirmBackfix)'
+          'Categories to apply. Omit or pass [] to inspect only. Values: "status-schema", "config-location", "plan-status-drift" (issue-49 backfix: syncs a stale ~/.claude/plans/ mirror STATUS line to its already-COMPLETE knowledge/plans/ canonical -- Tier A only, auto-repairable; Tier B candidates are report-only and never auto-applied), "directories", "config", "templates", "platform-split", "starter-relocation", "stray-knowledge-dir", "capture-corruption" (issue-46 backfix: repairs files corrupted by the filename/frontmatter-double-embed bugs), "diff-blank-reconstruction" (issue-47 backfix: reconstructs blank "key files modified" session sections from git history), "stale-fts5-index-format" (issue-55 backfix: rebuilds a pre-v0.7.4 name-only search index at the collision-safe path-keyed location; non-destructive, leaves the old file in place), "stale-handoff-packages-location" (issue-56 backfix: moves pre-fix ./handoff-packages/<date>/ folders into knowledge/handoffs/<date>/; non-destructive, dedups identical files and reports rather than overwrites any that differ), "connect-unregistered-graph" (registers the current directory as a new knowledge graph when it already has decisions/ or lessons-learned/ content -- or an orphaned .kmgraph-id marker -- but isn\'t in the config registry yet; does not scaffold any new files, only attaches a registry entry to what\'s already there, then continues into any other categories requested in the same call), "missing-root-readme" (ENH-064 backfix: copies the attribution README to a registered graph\'s root when missing; non-destructive, never overwrites an existing README.md), "chat-history-refilter" (v0.7.12: copies chat-history into chat-history/backups/ and marks the upgrade done so it runs once; the repair itself runs from /kmgraph:kmg-extract-chat, which shows its own notice first; non-destructive), "frontmatter-schema" (ENH-062: migrates frontmatter relationship fields to flat unambiguous wikilinks and adds status_category; inspect-first, steps approved separately via frontmatterSteps, needs its own confirmFrontmatterSchema, never covered by confirmBackfix)'
         ),
       confirm_platform_split: z
         .boolean()

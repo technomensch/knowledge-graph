@@ -59,7 +59,10 @@ The `knowledge-extractor` subagent reads and parses the raw chat logs so they ne
 - **Worktree note (Claude only):** a git worktree gets its own separate `~/.claude/projects/` directory (naming conventions for this are inconsistent — don't rely on the directory name). If `--project=<name>` matches both a repo's main checkout and one or more of its worktrees, the run proceeds (you did explicitly scope something) but prints a composition notice — "N session file(s) from `<cwd>`" per distinct working directory matched — so a multi-worktree merge is never silent. Re-run with a worktree's own specific name to scope to just that one.
 
 **Rebuild:**
-- `--rebuild`: Force a clean overwrite/flatten of every date in scope, ignoring existing incremental state — repairs pre-fix corrupted output (ENH-043). **Claude-only.** `--rebuild --source gemini` or `--source codex` prints a warning and is otherwise ignored; `--rebuild --source all` (or the default, no `--source`) only rebuilds the Claude portion — Gemini remains incremental (in practice this matters little, since Gemini's extractor already fully overwrites each date's output on every normal run). Prior content at a rebuilt date — including an existing split `YYYY-MM-DD/` subfolder — is backed up aside (dot-hidden, timestamped, up to 3 most recent kept), never deleted before the new content is confirmed written.
+- `--rebuild`: Force a clean overwrite/flatten of every date in scope, ignoring existing incremental state — repairs pre-fix corrupted output (ENH-043). **Claude-only.** `--rebuild --source gemini` or `--source codex` prints a warning and is otherwise ignored; `--rebuild --source all` (or the default, no `--source`) only rebuilds the Claude portion — Gemini remains incremental (in practice this matters little, since Gemini's extractor already fully overwrites each date's output on every normal run). Prior content at a rebuilt date is backed up aside (dot-hidden, timestamped, up to 3 most recent kept), never deleted before the new content is confirmed written. An existing split `YYYY-MM-DD/` subfolder is moved aside whole only when it holds nothing but this date's Claude parts; the folder is shared with Gemini, Codex and cloud files, so when anything else is in it only the Claude parts are moved aside. A plain `--rebuild` also takes a verified full backup of `chat-history/` into `chat-history/backups/` first (newest 5 kept) and stops if it cannot; afterwards it prints a per-day check against that backup (safe / lost N messages / can't verify) and never restores or deletes anything by itself — `check_extraction_health.py --restore-day DATE BACKUP CHAT` puts a day back. A shell loop that rebuilds one date at a time makes one full copy per call, so use a single `--after/--before` run.
+
+**Cloud sessions (run inside a Claude Code cloud session):**
+- `--project`, `--date`, `--after`, `--before` and `--today` select your cloud sessions, and the output is a download (one `.md`, or a zip) instead of files in `chat-history/`. `--output-dir`, `--rebuild`, `--source gemini|codex|all`, `--confirm-unscoped` and `--delegate` are not available there. See "Cloud sessions" under Execution Steps.
 
 ---
 
@@ -106,11 +109,33 @@ The workflow runs the centralized Python extraction script located at `${CLAUDE_
 
 ## Execution Steps
 
+### Cloud sessions (when `CLAUDE_CODE_REMOTE_SESSION_ID` is set)
+
+`CLAUDE_CODE_REMOTE_SESSION_ID` is set inside a Claude Code cloud container and is not set in a local CLI session, even one under Remote Control. **If it is set, follow only this section and skip Step 0, Step 0.5, the Gemini note and every other local step below** (a cloud container has no `~/.claude/projects` logs and chat history is never committed from the cloud). If it is not set, nothing in this section applies.
+
+Check that `${CLAUDE_PLUGIN_ROOT}/core/scripts/extract_claude_cloud.py` exists. If it does not, stop and say: "The kmgraph plugin isn't available in this cloud environment; install or update it there and run this again." Do not improvise a replacement.
+
+1. **Options.** Supported: `--project`, `--date`, `--after`, `--before`, and `--today` (means `--date` with today's date; `--date D` and `--today` both mean `--after D --before D`). Anything else stops with a message naming it: `--output-dir`, `--rebuild`, `--source gemini|codex|all`, `--confirm-unscoped`, `--delegate`, and the "date through date" form (say: use `--after` and `--before`).
+2. **Scope — ask for anything missing before reading anything; assume nothing.** `--project` is always required (a cloud run never reads every project's sessions), and at least one date option is required. If either is missing, ask for it. Never default to "everything" or to "the current repo". Create a fresh working folder for this run (`TMP=$(mktemp -d)`), so a second run in the same session never re-packages an earlier run's files.
+3. **Choose the sessions.** Page `list_sessions` (limit 100) and keep sessions whose `updated_at` is on or after `--after` and whose `created_at` is on or before `--before`. For each, call `get_session` and match `--project`: case-insensitive, the value must appear in `session_context.sources[0].git_repository.url` or `session_context.outcomes[0].git_repository.git_info.repo`. If nothing matches, list the repository names found and ask which one; do not guess. A session with no repository information (a Remote Control session shows only a model) cannot be matched: list those and ask whether to include them. The session you are running in is listed too, marked "this session"; ask whether to include it. **Project threads are not in `list_sessions`.** If this environment has a tool that lists a project's threads (entries carry `thread_id`, `session_id`, `title`, `created_at`, `last_activity_at`), page it too and apply the same date test (`last_activity_at` on or after `--after`, `created_at` on or before `--before`). A thread has no repository information, so list the threads and ask which to include, as for Remote Control sessions. Read a thread's events with `list_events`, passing its `session_id` exactly as the thread list gives it; if the tool refuses that id, say so and stop. If no thread-list tool exists, say that project threads could not be checked. Then show the chosen sessions and threads (title, dates) and ask the user to confirm before reading any events. (Listing and `get_session` read only metadata; no messages are read until the user confirms.)
+4. **Read the events.** For each confirmed session, page `list_events` backward from the newest (`limit` 100; use the `kinds` option for `user` and `assistant` only if the tool has it) until `has_more` is false or absent, or the oldest message `timestamp` is before `--after`. **Size guard:** after 40 pages for one session (about 4,000 events) stop and ask whether to continue or narrow the dates. Save each page's `{"ccr": ...}` JSON object (the response without its leading text notice) to `$TMP/events/<session-number>/<page-number>.json`, writing exactly what the tool returned and editing nothing. If the tool returns a rendered text view instead of raw JSON (rows marked "start only", indented lines), stop and tell the user the cloud tool's output is not raw JSON; do not convert it.
+5. **Convert, package, deliver.**
+   1. `python3 ${CLAUDE_PLUGIN_ROOT}/core/scripts/extract_claude_cloud.py "$TMP/events" --output-dir "$TMP/out"` with the same `--date/--after/--before` the user gave.
+   2. `python3 ${CLAUDE_PLUGIN_ROOT}/core/scripts/package_cloud_chat.py "$TMP/out" --out-dir "$TMP/download"`. If it exits 1 ("nothing to package"), tell the user "No messages were found for these options." and stop.
+   3. Deliver the printed file with whichever tool exists: `SendUserFile`, else the thread-reply attach option. If neither exists, say so plainly; do not paste file contents into the chat unless the user asks. Never write into the repository and never commit.
+   4. Tell the user: "Done: {N} messages on {D} days from {S} sessions. Download: {file}. On your computer put it in your project's `knowledge/chat-history/` folder (the folder your local runs write to): a zip already has the right folders inside, and a single `.md` goes in that folder's `YYYY-MM/` subfolder. Then run your usual local command with your usual project, for example `/kmgraph:kmg-extract-chat --project <name>`: it removes any message you already have locally and never changes your local day files."
+   5. If a Remote Control session was in the export, add: "its cloud copy can start a few minutes after the real start, so your local file stays the complete one."
+
+Exporting the same day again is safe: every export is its own time-stamped `-claude-cloud` file, and the next local run removes messages that are already saved.
+
+---
+
 ### Step 0: Resolve Target Graph
 
-**Skip this step entirely** if an explicit destination flag is present in the user's invocation:
-`--output-dir` or `--project`. When the user has named a target, intent is unambiguous —
-proceed directly to Step 1.
+**Skip this step entirely** if `--output-dir` is present in the user's invocation. When the
+user has named an output folder, intent is unambiguous — proceed directly to Step 1. A
+`--project`-only invocation still resolves the graph here, because Step 0.5 needs `$kg_path`
+and `$kg_name`.
 
 Otherwise, resolve the graph directly from the current working directory:
 
@@ -122,75 +147,46 @@ There is no separate "active" pointer left to disagree with cwd (issue-41: this 
 previously read `.active`, derived a project root from it, and compared that against
 `pwd` — the pre-ADR-067 `KG_MISMATCH` pattern; `kg_resolve` derives the graph from cwd
 directly, so there's nothing left to mismatch). Take the returned `path` as `$kg_path`
-for Step 0.5 and Step 1.
+and its `name` as `$kg_name`, for Step 0.5 and Step 1.
 
 **If `kg_resolve` errors** (no graph registered for this directory): tell the user and
-offer `/kmgraph:kmg-init` to create one, or suggest `--output-dir`/`--project` to name a
-target explicitly. Do not run `mkdir` or the extraction script until resolved.
+offer `/kmgraph:kmg-init` to create one, or suggest `--output-dir` to name an output
+folder explicitly. Do not run `mkdir` or the extraction script until resolved.
 
 ---
 
-### Step 0.5: First-Run Repair Check (ENH-043)
+### Step 0.5: First-Run Repair Check (ENH-043; extended in v0.7.12)
 
-**Skip this step entirely** if any of `--date`, `--after`, `--before`, `--project`, `--output-dir`, or `--rebuild` is present in the user's invocation — a targeted run shouldn't trigger a global repair check. Proceed directly to Step 1.
+**Skip this step entirely** if any of `--date`, `--after`, `--before`, `--output-dir` or `--rebuild` is present, if `--source` is `gemini` or `codex`, or if `${kg_path}/chat-history` does not exist — a targeted run shouldn't trigger a global repair check. A `--project`-only run does **not** skip this step: it uses its `--project` value as the scope below. (`$kg_path` and `$kg_name` come from Step 0.)
 
-Otherwise, check whether this is the first extraction run since the plugin crossed the version that fixed a past message-loss bug in the Claude extractor.
-
-Derive the chat-history directory from `$kg_path` (resolved in Step 0 — reuse it, no
-need to re-resolve; if Step 0 was skipped because `--project`/`--output-dir` was given,
-this whole step is also skipped per the condition above, so `$kg_path` is always
-available whenever this line runs):
 ```bash
 chat_history="${kg_path}/chat-history"
 ```
 
-1. Read the installed plugin version (`.claude-plugin/plugin.json`'s `.version`) and the version last stamped after a successful run (`read_last_extract_version(chat_history)` from `chat_extractor_base.py`, default `"0.0.0"` if never stamped).
-2. Compare versions **numerically, not as strings** — split each on `.` into integer components and compare component-by-component (so `0.6.9 < 0.6.17` and `0.6.17 < 0.6.20` are evaluated correctly; a naive string comparison gets both wrong, e.g. `"0.6.9" > "0.6.17"` lexically). **If installed version < 0.6.17, or stamped version ≥ 0.6.17:** skip this check entirely (either a pre-fix install, or already handled) — continue to Step 1.
-3. Otherwise, run:
-   ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/core/scripts/check_extraction_health.py --dates-only "$chat_history" --source-root ~/.claude/projects
-   ```
-   Each line is `YYYY-MM-DD<TAB>repairable` or `YYYY-MM-DD<TAB>needs-backup`. **If there is no output at all:** history is clean — call `write_last_extract_version(chat_history, installed_version)` and continue to Step 1 silently, no message shown.
-4. **If any dates are listed**, count `N` (total lines) and `R` (lines marked `repairable`). Show this notice:
+**Scope.** Everything below runs scoped to the project the history was built with — an unscoped run would mix other repos' chats into a day. Resolve `$scope` in this order: `project_filter` from `${chat_history}/.kmg-extract-state.json`; else the `--project` value given; else propose a default and ask the user to confirm or change it. Default: take the repo that contains `$kg_path`, turn every non-alphanumeric character of its path into `-` (this is how Claude Code names folders under `~/.claude/projects`), and offer the last two path parts joined with `-` (for example `GitHub-career-ops`); check it against `ls ~/.claude/projects` and list the matches if there are several. Always pass it as `--project="$scope"` (a value starting with `-` breaks argument parsing in the two-argument form).
 
-   > Heads up — I checked your extracted Claude chat history and **{N} days** look incomplete. An older version of this extractor dropped some messages before a fix shipped; those files were never rebuilt. I can **repair {R} of them right now** from session logs still on your machine. The other **{N-R} days** have no source logs left locally and would need a backup to recover.
-   >
-   > Want me to: **(1)** repair the {R} I can now · **(2)** tell me more first · **(3)** check for a backup · **(4)** skip?
+**Two checks, evaluated together.** If neither holds, call `write_last_extract_version(chat_history, installed_version)` and continue to Step 1 silently.
 
-5. **On (2) tell me more:** show the fuller explanation, then re-offer the remaining three options (option (2) is intentionally dropped — the explanation has already been shown, so re-offering it would let the user bounce on (2) forever without the version stamp ever being written):
+- **Check A (ENH-043, detection unchanged):** read the installed plugin version (`.claude-plugin/plugin.json`'s `.version`) and the stamped one (`read_last_extract_version(chat_history)`, default `"0.0.0"`). Compare **numerically, not as strings** (so `0.6.9 < 0.6.17`). A holds when the installed version is ≥ 0.6.17, the stamped version is < 0.6.17, and `python3 ${CLAUDE_PLUGIN_ROOT}/core/scripts/check_extraction_health.py --dates-only "$chat_history" --source-root ~/.claude/projects` lists at least one date.
+- **Check B (v0.7.12):** `${chat_history}/.kmg-extract-state.json` does not have `refilter_0712_done` set to `true` or `"skipped"` (`"backed-up"` still counts as pending), and `chat-history/` holds a local Claude day file (`YYYY-MM-DD-claude.md` or `-claude-part-NN.md`) outside `backups/`.
 
-   > An earlier version of this tool had a bug: when a conversation used background "sub-agent" helpers, some of those messages could be dropped from the saved history — and once a file was saved that way, normal re-runs couldn't fix it on their own. The latest update fixes this and can now rebuild the affected days cleanly.
-   >
-   > Separately: Claude Code itself periodically rotates out old session logs on its own — that's not something this tool or you did wrong, it just means the raw source for some older days may no longer exist on this machine. If it doesn't, a backup of `~/.claude/projects/` from around that time (Time Machine, Backblaze, etc.) is the only way to recover those days.
-   >
-   > Want me to: **(1)** repair the {R} I can now · **(3)** check for a backup · **(4)** skip?
+**If either holds, run one script, dry run first. Never loop `--rebuild` per date.** The backup is taken by the `--apply` run itself, only when there is something to repair, so a run that finds nothing to do copies nothing.
 
-6. **On (1) repair now:** run `--rebuild` scoped to just the dates marked `repairable`:
-   ```bash
-   for date in <repairable dates>; do
-     python3 ${CLAUDE_PLUGIN_ROOT}/core/scripts/run_extraction.py --source claude --date "$date" --rebuild
-   done
-   ```
-   Report each result line back to the user. If `N-R > 0` (some dates still need a backup), move to step 7's backup offer for the remainder. Otherwise proceed to step 8.
+1. **Dry run:** `python3 ${CLAUDE_PLUGIN_ROOT}/core/scripts/repair_chat_history.py "$chat_history" --project="$scope" --kg-name "$kg_name"` (read-only, no backup yet) prints `repair summary: rebuild=A merge=B current=C skip=D` and lists the untouched days. `nothing to repair; stamped done` → continue silently. `nothing repairable; not stamped` → show the list of untouched days with options (3) and (4) only (option (4) is offered here too, since there is no repair to run first). Exit 2 → tell the user the scope matched no sessions, ask for a different scope, and stamp nothing. Exit 1 → show the error.
+2. **Notice** (fill in the counts; if Check A also held, add: "An older version also dropped some messages when a conversation used background sub-agent helpers; the same repair covers that."):
 
-7. **On (3) check for a backup:** tell the user the exact folder to look for — derive `<repo-name>` from the actual project path (do not hardcode `knowledge-graph`):
+   > Heads up — an earlier version of this extractor skipped messages you typed as plain text, so some days in your Claude chat history are missing your side of the conversation. I can add them back. First I'll copy your chat-history folder into `chat-history/backups/`. Then, for each day: if rebuilding it loses nothing already saved, I rebuild it; if some of that day's session logs have since been rotated away by Claude Code, I add only the missing messages (they appear in an "Incremental Update" block at the end of that day); days with no source logs, or older files I can't verify, I leave untouched and list for you. Scope: **{scope}**. Want me to: **(1)** do it now · **(2)** tell me more first · **(3)** skip for now?
 
-   > Look for a backup of `~/.claude/projects/-Users-<you>-GitHub-<repo-name>/` from around the affected dates — Time Machine, Backblaze, or any full-disk backup would have it. If you find one, tell me the restored path and I'll check what it covers.
+3. **(1)** → run the same command with `--apply`. It takes a verified backup into `chat-history/backups/` first (exit 1 → stop, show the error, nothing was changed), then repairs. Exit 3 prints the days it restored from the backup because a saved message would have been lost — show them; nothing is stamped, so it can be retried. **(3)** → rerun with `--mark-skipped`. **(2)** → explain, then re-offer (1) and (3):
 
-   Once given a path, re-run the health check against it and report which of the remaining dates it actually covers:
-   ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/core/scripts/check_extraction_health.py --dates-only "$chat_history" --source-root "<restored-path>"
-   ```
-   Then offer to repair those dates from the restored path:
-   ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/core/scripts/run_extraction.py --source claude --date "$date" --rebuild --claude-projects-dir "<restored-path>"
-   ```
+   > Claude Code stores a prompt you typed in a different form than the one this extractor used to read, so those prompts were dropped without any error, and normal re-runs could never add them back. The newest version reads them. For each saved day I compare what's saved with a fresh extraction: if the fresh one has everything that's saved, I replace the day; if some of the day's session logs are gone, I only add what's missing; if I can't tell, I leave it alone. Claude Code also rotates out old session logs on its own — that's not something you did wrong — which is why some days can only be partly repaired, and why I copy your folder first.
 
-   **When the backup interaction concludes — whether the user recovered dates, found no backup, or declined to look — proceed to step 8** so the version stamp is always written. Do not leave this path without reaching step 8, or the notice will re-fire on every future run.
+4. **Option (4) — use a backup of the session logs:** offered after (1) finished (or at once when nothing was repairable), and only if the dry run listed untouched days. Tell the user the exact folder to look for — derive `<repo-name>` from the actual project path (do not hardcode): "Look for a backup of `~/.claude/projects/-Users-<you>-GitHub-<repo-name>/` from around the affected dates — Time Machine, Backblaze, or any full-disk backup would have it. If you find one, tell me the restored path." Then rerun the `--apply` command with `--source-root "<restored-path>"` (it takes a fresh backup of the current state first). It never runs before (1), so days whose logs are still live are repaired first.
+5. **Finish:** call `write_last_extract_version(chat_history, installed_version)` once (it keeps the other state keys), then continue to Step 1.
 
-8. **On (4) skip, or after any repair or backup pass completes (including a (3) path that recovered nothing):** call `write_last_extract_version(chat_history, installed_version)` so this check doesn't re-fire on future runs, then continue to Step 1.
+This replaces Check A's old per-date `--rebuild` loop, which had no shrink guard and whose calls exited 1 from Claude Code (they passed no `--project` and no `--output-dir`). Legacy day files with no message markers are now listed as untouched instead of rebuilt, because rebuilding them could shrink a day.
 
-**Gemini gets a separate, different notice — not this flow.** When `--source gemini` or `--source all` is used (and Step 0.5 wasn't otherwise skipped per its own condition above), print this one-line note before extraction runs, then continue normally:
+**Gemini gets a separate, different notice — not this flow.** When `--source gemini` or `--source all` is used **without `--project`**, and none of `--date`, `--after`, `--before`, `--output-dir` or `--rebuild` is present, print this one-line note before extraction runs, then continue normally:
 
 > Your Gemini history may mix in other projects' conversations (a known scoping gap, ENH-044). Re-run with `--project=<name>` for clean, scoped output going forward.
 
@@ -202,9 +198,9 @@ No backup guidance for Gemini — nothing is lost, so recovery framing would be 
 
 **Default behavior (no --output-dir):**
 
-If `$kg_path` is already set (Step 0 ran and resolved it), reuse it — no need to
-re-resolve. Otherwise (Step 0 was skipped because `--project` was given without
-`--output-dir`) resolve it now:
+If `$kg_path` is already set (Step 0 ran and resolved it — it always does here, since
+Step 0 is skipped only for `--output-dir`), reuse it — no need to re-resolve. If it is
+somehow unset, resolve it now:
 
 ```
 kg_resolve

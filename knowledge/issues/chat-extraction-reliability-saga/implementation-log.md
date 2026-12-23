@@ -176,10 +176,32 @@ Two lessons, both about not silently resolving ambiguity: (1) a plan's prose fix
 
 ---
 
+## Attempt 010: Typed prompts dropped, and what the first fix let in (v0.7.12, issue #270)
+
+**Status:** Fixed on branch `v0.7.12-fix-extraction-string-content` (the fix and repair, review follow-ups, and the `--rebuild` shared-folder fix are committed locally; PR pending)
+**Related:** GitHub issue #270, branch `v0.7.12-fix-extraction-string-content`, plan `knowledge/plans/v0.7.12-fix-extraction-string-content.md`
+**Discovered:** 2026-12-20. A cloud session's fix for #270 restored the plain-string prompts the extractor had been dropping; an Opus review of that fix against real logs showed it also let through records Claude Code writes itself.
+
+**Root cause:** Claude Code stores a typed prompt as a plain string in `message.content`; `extract_claude.py` assumed a list of blocks, iterated the string one character at a time, found no text, and dropped the prompt with no error. The same accident had been hiding system notes, task notifications, compaction summaries, subagent prompts and shell output, so fixing it naively opened the gate to all of them (about a quarter of the string-content user records in real logs) and made shell input/output reach the extracted files.
+
+**Approach:**
+1. A record classifier (`_classify_user_string`): keep typed prompts, pasted content, slash commands and typed `!` commands; skip `isMeta`, compaction summaries, subagent prompts, shell output, unknown wrapper tags, and slash commands run by a program (`sdk-cli`); print per-reason skip counts so a wrongly skipped prompt is never silent.
+2. A safe repair for old output (`repair_chat_history.py`): scoped to the project the history was built with, a verified backup in `chat-history/backups/` first, and per saved day a rebuild / merge / current / skip verdict from comparing message ids, with an after-the-fact check that restores a day from the backup if a saved message would have been lost.
+3. Delivery: a first-run notice in `/kmgraph:kmg-extract-chat`, a once-only `chat-history-refilter` category in `kg_upgrade`, and a plain `--rebuild` that now backs up first, refuses to run without a backup, and reports per day whether anything was lost.
+4. Incremental extraction no longer overwrites a day whose last message is longer than 10 KB or whose 10 KB tail starts inside a multi-byte character.
+
+**Why a rebuild alone is not safe:** Claude Code rotates old session logs away. A day rebuilt from the logs that remain can be shorter than the saved day (career-ops 2026-11-15: 111 assistant messages saved, 22 rebuilt). That is the reason for the per-day verdicts and the backup.
+
+**Pre-existing hazard, fixed in commit 2 (Task 10b):** `extract_claude --rebuild` renamed the whole shared `{date}/` split folder aside, which also hid Gemini, Codex and cloud parts. It now moves aside only this date's Claude parts when the folder is shared, and the whole folder as before when it holds nothing else.
+
+**Key Learning:** a bug that is silent can also be silently protecting you. Before changing a filter that "does nothing wrong", list what it has been quietly keeping out, and test against real logs, not only synthetic fixtures (same lesson as Attempts 003 and 004).
+
+---
+
 ## Statistics
 
 **By Outcome:**
-- Completed & Successful (fully fixed): 6 (ENH-038, ENH-044, ENH-045, ENH-046, ENH-047, post-merge regression fixes v0.6.18)
+- Completed & Successful (fully fixed): 7 (ENH-038, ENH-044, ENH-045, ENH-046, ENH-047, post-merge regression fixes v0.6.18, issue #270 on the v0.7.12 branch, PR pending)
 - In Progress: 1 (ENH-043 — code/tests done; spec status line itself not yet flipped, see note below)
 - Partially Fixed, Open: 0
 - Not Started: 0

@@ -2,7 +2,7 @@
 
 Links between this meta-issue and the enhancement specs / PRs it tracks.
 
-**Last Updated:** 2026-07-09
+**Last Updated:** 2026-12-22
 
 ---
 
@@ -77,3 +77,13 @@ All six bugs below are tracked under one umbrella: [ENH-038](../../../enhancemen
 
 - v0.6.17 merged 2026-07-10. Post-merge Fable review of the merged diff (same day) found 6 new findings, targeted for v0.6.18 — see meta-issue README.
 - Keep the per-bug status table in [ENH-038's spec](../../../enhancements/ENH-038/ENH-038-specification.md) in sync with these files.
+
+## Third wave (2026-12): typed prompts dropped
+### GitHub issue #270: Claude extractor drops plain-string user messages
+- **File:** [../attempts/010-issue-270/specification.md](../attempts/010-issue-270/specification.md)
+- **Relationship:** Third wave of the saga. Claude Code stores a typed prompt as a plain string, which the extractor read one character at a time and dropped silently; the first fix then let in records Claude Code writes itself. Fixed on branch `v0.7.12-fix-extraction-string-content` (PR pending).
+- **Attempts Referenced:** Attempt 010.
+- **Decision record:** [ADR-074](../../../decisions/ADR-074-safe-chat-history-repair-backups-and-separate-cloud-files.md).
+### ENH-066: Export Claude Code cloud sessions as downloadable chat files
+- **File:** [../../../enhancements/ENH-066/ENH-066-specification.md](../../../enhancements/ENH-066/ENH-066-specification.md)
+- **Relationship:** Built on the same branch (a cloud session has no local log, so extraction run there produced nothing). Cloud files are separate time-stamped `-claude-cloud` files; chat history is never committed from the cloud.

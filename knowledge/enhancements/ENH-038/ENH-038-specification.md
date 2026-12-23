@@ -3,6 +3,7 @@ id: ENH-038
 type: Bug
 status: resolved
 status_category: done
+related_enhs: ["[[ENH-066-specification|ENH-066]]"]
 ---
 
 # ENH-038: Extract-chat-history reliability (umbrella)
@@ -11,6 +12,7 @@ status_category: done
 **Discovered:** 2026-07-03 (first finding); umbrella consolidation 2026-07-09
 **Governed by:** none (bug-fix/extractor-parity work, not a new command/skill/docstring — ADR-058's naming/scope check does not apply)
 **Full narrative, root-cause evolution, test cases, and per-bug detail:** [`knowledge/issues/chat-extraction-reliability-saga/`](../../issues/chat-extraction-reliability-saga/README.md)
+**Follow-up (2026-12):** a third wave (GitHub issue #270, typed prompts dropped) is logged as Attempt 010 of that saga and fixed on branch `v0.7.12-fix-extraction-string-content`, PR pending; the related cloud-session export is [ENH-066](../ENH-066/ENH-066-specification.md).
 
 ---
 

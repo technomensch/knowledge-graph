@@ -8,7 +8,11 @@ import os
 import argparse
 from datetime import datetime
 
+_REBUILD = None      # (output dir, backup path) while a plain --rebuild is running; see the entry point
+
+
 def main():
+    global _REBUILD
     parser = argparse.ArgumentParser(description="Extract Chat History from Local Sources")
     parser.add_argument("--source", choices=['all', 'claude', 'gemini', 'codex'], default='all', help="Source to extract from (codex not included in 'all' until validated)")
     parser.add_argument("--limit", type=int, default=None, help="Limit number of samples for testing")
@@ -89,7 +93,8 @@ def main():
     from extract_claude import extract_claude_sessions
     from extract_gemini import extract_all_gemini
     from extract_codex import extract_codex_sessions
-    from chat_extractor_base import get_output_path
+    from chat_extractor_base import get_output_path, OUTPUT_DIR, claude_output_is_fresh, stamp_refilter_done
+    from check_extraction_health import make_backup
 
     # Interactive prompt for --today if file exists (only if running in terminal)
     if args.today and sys.stdin.isatty():
@@ -128,6 +133,13 @@ def main():
             size_kb = file_size // 1024
             print(f"Note: Updating existing file: {os.path.basename(output_path)} ({size_kb}K)")
 
+    rebuild_backup = None
+    if args.rebuild and args.source in ("claude", "all"):
+        if os.path.isdir(OUTPUT_DIR) and not claude_output_is_fresh(OUTPUT_DIR):
+            rebuild_backup = make_backup(OUTPUT_DIR, os.path.join(OUTPUT_DIR, "backups"), "rebuild")
+            print("backup:", rebuild_backup)
+    if rebuild_backup:
+        _REBUILD = (OUTPUT_DIR, rebuild_backup)
     print(f"Starting Extraction... (Source: {args.source}, Limit: {args.limit})")
     print("-" * 40)
     
@@ -135,6 +147,7 @@ def main():
 
     if args.source in ['all', 'claude']:
         print("Processing Claude projects...")
+        fresh = claude_output_is_fresh(OUTPUT_DIR)
         claude_res = extract_claude_sessions(
             date_filter=args.date,
             after_date=args.after,
@@ -145,6 +158,8 @@ def main():
             claude_projects_dir=args.claude_projects_dir
         )
         results.extend(claude_res)
+        if fresh and not claude_output_is_fresh(OUTPUT_DIR):
+            stamp_refilter_done(OUTPUT_DIR)      # a brand-new install: nothing old to repair
         
     if args.source in ['all', 'gemini']:
         print("Processing Gemini sessions (JSON & Protobuf)...")
@@ -169,6 +184,12 @@ def main():
         )
         results.extend(codex_res)
 
+    if args.source in ("claude", "all"):
+        try:
+            from dedupe_cloud_chat import dedupe_cloud_files
+            dedupe_cloud_files(OUTPUT_DIR)
+        except Exception as e:                      # never let this break a normal extraction
+            print(f"WARNING: cloud duplicate filter skipped: {e}")
     print("-" * 40)
     print("Extraction Complete.")
     print(f"Total sessions processed: {len(results)}")
@@ -176,4 +197,13 @@ def main():
         print(f"- {res}")
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException:
+        if _REBUILD:
+            print(f"rebuild stopped early; backup is at {_REBUILD[1]}")
+        raise
+    finally:
+        if _REBUILD:
+            from check_extraction_health import print_rebuild_check
+            print_rebuild_check(*_REBUILD)
