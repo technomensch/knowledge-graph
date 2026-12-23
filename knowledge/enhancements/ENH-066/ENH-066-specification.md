@@ -3,7 +3,7 @@ id: ENH-066
 type: Enhancement
 status: in-progress
 status_category: started
-github_issue: pending
+github_issue: 272
 branch: v0.7.12-fix-extraction-string-content
 created: 2026-12-20
 related_enhs: ["[[ENH-038-specification|ENH-038]]"]
@@ -12,7 +12,7 @@ related_adrs: ["[[ADR-044-split-oversized-chat-history-files|ADR-044]]", "[[ADR-
 
 # ENH-066: Export Claude Code cloud sessions as downloadable chat files
 
-**Local ID:** ENH-066 | **GitHub Issue:** pending (not yet filed) | **Umbrella:** the chat-extraction reliability saga ([ENH-038](../ENH-038/ENH-038-specification.md))
+**Local ID:** ENH-066 | **GitHub Issue:** [#272](https://github.com/technomensch/knowledge-graph/issues/272) | **Umbrella:** the chat-extraction reliability saga ([ENH-038](../ENH-038/ENH-038-specification.md))
 
 **Status:** 🟢 In progress — built on branch `v0.7.12-fix-extraction-string-content`, commit 2 of the v0.7.12 PR
 **Discovered:** 2026-12-20
