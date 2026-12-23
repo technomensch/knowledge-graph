@@ -3,8 +3,8 @@
 `{date}-claude-cloud-{export time}.md` files in the same layout the local extractor writes.
 
 Input: files or folders of files, each either a raw list_events result ({"ccr": {"data": [...]}}), a bare
-JSON list of events, or JSONL (one event per line). Only typed human prompts and assistant text/thinking
-are kept; tool results, subagent hand-backs, system, result and rate-limit events are skipped. The message
+JSON list of events, or JSONL (one event per line). Only typed human prompts (including the ones typed in a project thread) and assistant text/thinking
+(including thread replies posted with post_message) are kept; tool results, subagent hand-backs, system, result and rate-limit events are skipped. The message
 time is the event's own `timestamp` (the original time), never `created_at` (ingest time: a replayed block
 of history shares one value). Which sessions to read is decided by the caller (the command step).
 """
@@ -36,34 +36,66 @@ def load_events(path):
     return list(obj)
 
 
+def _user_msg(uuid, ts, content, classify):
+    """Apply the local extractor's prompt rules to one typed text; return a message dict or None."""
+    if not isinstance(content, str) or not content.strip():
+        return None
+    text, skipped = classify({}, content)               # same rules as the local extractor
+    if skipped:
+        SKIPPED[skipped] = SKIPPED.get(skipped, 0) + 1
+        return None
+    if not (text or "").strip():
+        return None
+    return {"role": "user", "content": text, "thinking": "", "timestamp": ts, "uuid": uuid}
+
+
+def _thread_messages(cc, classify):
+    """Project-thread events carry no `origin` or `timestamp`: the typed text is in wake_envelope.messages.
+    Keep only entries a person typed (from == "human" and person_typed); count every other entry."""
+    out = []
+    for m in (cc.get("wake_envelope") or {}).get("messages") or []:
+        if not isinstance(m, dict):
+            continue
+        if m.get("from") != "human":
+            SKIPPED["thread-non-human"] = SKIPPED.get("thread-non-human", 0) + 1
+            continue
+        if not m.get("person_typed"):
+            SKIPPED["thread-not-typed"] = SKIPPED.get("thread-not-typed", 0) + 1
+            continue
+        uuid, ts = m.get("client_message_id") or m.get("id"), m.get("sent_at")
+        if not uuid or not ts:
+            SKIPPED["thread-no-id-or-time"] = SKIPPED.get("thread-no-id-or-time", 0) + 1
+            continue
+        msg = _user_msg(uuid, ts, m.get("body"), classify)
+        if msg:
+            out.append(msg)
+    return out
+
+
 def parse_event(ev, classify):
-    """Return a message dict, or None for anything that is not a typed prompt or assistant text."""
+    """Return a list of message dicts (empty for anything that is not a typed prompt or assistant text).
+    A list, because one project-thread event can carry several typed messages."""
     kind = next((k for k in ("user", "assistant") if isinstance(ev.get(k), dict)), None)
     if kind is None:
-        return None
+        return []
     body = ev[kind]
     cc = body.get("internal_anthropic_catchall") or {}
     ts, uuid, msg = cc.get("timestamp"), body.get("uuid"), cc.get("message") or {}
+    if kind == "user" and not cc.get("origin") and cc.get("wake_envelope"):
+        return _thread_messages(cc, classify)
     if not ts or not uuid:
-        return None
+        return []
     if kind == "user":
         if (cc.get("origin") or {}).get("kind") != "human" or cc.get("isSynthetic"):
             SKIPPED["non-human"] = SKIPPED.get("non-human", 0) + 1     # tool results, subagent hand-backs, synthetic
-            return None
+            return []
         content = msg.get("content")
         if isinstance(content, list):                   # typed text plus attachments: keep the text blocks
             content = "".join(i.get("text", "") for i in content if isinstance(i, dict) and i.get("type") == "text")
-        if not isinstance(content, str) or not content.strip():
-            return None
-        text, skipped = classify({}, content)           # same rules as the local extractor
-        if skipped:
-            SKIPPED[skipped] = SKIPPED.get(skipped, 0) + 1
-            return None
-        if not (text or "").strip():
-            return None
-        return {"role": "user", "content": text, "thinking": "", "timestamp": ts, "uuid": uuid}
+        m = _user_msg(uuid, ts, content, classify)
+        return [m] if m else []
     if cc.get("parent_tool_use_id"):
-        return None
+        return []
     thinking, text = "", ""
     blocks = msg.get("content") or []
     if isinstance(blocks, str):                         # same guard as the local extractor
@@ -74,9 +106,13 @@ def parse_event(ev, classify):
                 thinking = item["thinking"]
             if item.get("type") == "text" and item.get("text"):
                 text = item["text"]
+            # A project-thread reply is a call to a post_message tool; its input.text is what the person reads.
+            if (item.get("type") == "tool_use" and str(item.get("name", "")).endswith("post_message")
+                    and isinstance(item.get("input"), dict) and item["input"].get("text")):
+                text = item["input"]["text"]
     if not (thinking or text):
-        return None
-    return {"role": "assistant", "content": text, "thinking": thinking, "timestamp": ts, "uuid": uuid}
+        return []
+    return [{"role": "assistant", "content": text, "thinking": thinking, "timestamp": ts, "uuid": uuid}]
 
 
 def main():
@@ -99,14 +135,14 @@ def main():
     by_date, seen = {}, set()
     for fp in files:
         for ev in load_events(fp):
-            m = parse_event(ev, _classify_user_string)
-            if not m or m["uuid"] in seen:
-                continue
-            seen.add(m["uuid"])
-            d = m["timestamp"][:10]
-            if (a.date and d != a.date) or (a.after and d < a.after) or (a.before and d > a.before):
-                continue
-            by_date.setdefault(d, []).append(m)
+            for m in parse_event(ev, _classify_user_string):
+                if m["uuid"] in seen:
+                    continue
+                seen.add(m["uuid"])
+                d = m["timestamp"][:10]
+                if (a.date and d != a.date) or (a.after and d < a.after) or (a.before and d > a.before):
+                    continue
+                by_date.setdefault(d, []).append(m)
     written = []
     for d, msgs in sorted(by_date.items()):
         msgs.sort(key=lambda m: (_parse_ts(m["timestamp"]) or 0, m["timestamp"]))

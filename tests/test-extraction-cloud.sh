@@ -44,6 +44,16 @@ json.dump(wrap(page1, True), open(os.path.join(out, "page1.json"), "w"))
 json.dump(wrap(page2, False), open(os.path.join(out, "page2.json"), "w"))
 with open(os.path.join(out, "page3.jsonl"), "w") as f:                               # JSONL form, one extra day
     f.write(json.dumps(human("h3", "2026-12-19T10:00:00.000Z", "CLOUD-JSONL-DAY")) + "\n")
+# Project-thread events (real shapes, text replaced): no origin, no timestamp; text lives in wake_envelope.messages
+thread_user = {"created_at": "2026-12-22T01:00:00Z", "user": {"uuid": "tu1", "internal_anthropic_catchall": {
+    "inbound_origin": "hearth_human", "message": {"role": "user", "content": "wrapped"}, "text_not_typed": True,
+    "wake_envelope": {"messages": [
+        {"from": "human", "person_typed": True, "body": "THREAD-HUMAN-TYPED", "sent_at": "2026-12-17T20:05:46Z", "client_message_id": "cm-1", "id": "cmsg_1"},
+        {"from": "human", "person_typed": False, "body": "THREAD-NOT-TYPED", "sent_at": "2026-12-17T20:05:50Z", "client_message_id": "cm-2"},
+        {"from": "bot", "person_typed": False, "body": "THREAD-OTHER-AUTHOR", "sent_at": "2026-12-17T20:05:55Z", "client_message_id": "cm-3"}]}}}}
+thread_reply = ev("assistant", "tr1", "2026-12-17T20:06:00.000Z", {"message": {"role": "assistant", "content": [
+    {"type": "tool_use", "id": "tu9", "name": "mcp__hearthbot__post_message", "input": {"text": "THREAD-REPLY-POSTED"}}]}})
+json.dump(wrap([thread_user, thread_reply], False), open(os.path.join(out, "page4.json"), "w"))
 PYEOF
 
 OUT="$T/out"; mkdir -p "$OUT"
@@ -61,6 +71,13 @@ done
 grep -q '^\*\*Platform:\*\* Claude Code (cloud)' "$D21" && pass "header says Claude Code (cloud)" || fail "header label wrong"
 grep -q 'CLOUD-LIST-TEXT' "$D21" && grep -q 'CLOUD-ASSISTANT-STRING' "$D21" && pass "typed text with attachments and string assistant content are kept" || fail "list/string content dropped"
 grep -q 'skipped non-prompt user records:.*tag:system-reminder=1' "$T/conv.log" && pass "skipped prompts are counted, never silent" || fail "skip counts missing: $(cat "$T/conv.log")"
+D17="$OUT/2026-12/2026-12-17-claude-cloud-20261221140000.md"
+grep -q 'THREAD-HUMAN-TYPED' "$D17" && pass "a message typed in a project thread is kept (no origin or timestamp needed)" || fail "thread typed message dropped: $(cat "$T/conv.log")"
+grep -q 'THREAD-REPLY-POSTED' "$D17" && pass "a reply posted into a thread (post_message tool) is kept" || fail "thread reply dropped"
+for m in THREAD-NOT-TYPED THREAD-OTHER-AUTHOR; do
+  if grep -rq "$m" "$OUT"; then fail "$m leaked into the output"; else pass "$m is skipped"; fi
+done
+grep -q 'thread-non-human=1' "$T/conv.log" && grep -q 'thread-not-typed=1' "$T/conv.log" && pass "skipped thread entries are counted, never silent" || fail "thread skip counts missing: $(cat "$T/conv.log")"
 python3 "$CONV" "$T/pages" --output-dir "$T/out2" --date 2026-12-20 --stamp 20261221140000 > /dev/null 2>&1 || true
 [ -f "$T/out2/2026-12/2026-12-20-claude-cloud-20261221140000.md" ] && [ ! -e "$T/out2/2026-12/2026-12-21-claude-cloud-20261221140000.md" ] && pass "--date limits the export to one day" || fail "--date filter wrong"
 
