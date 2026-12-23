@@ -77,6 +77,7 @@ def parse_event(ev, classify):
     A list, because one project-thread event can carry several typed messages."""
     kind = next((k for k in ("user", "assistant") if isinstance(ev.get(k), dict)), None)
     if kind is None:
+        SKIPPED["other-event"] = SKIPPED.get("other-event", 0) + 1     # system, result, rate-limit, notices: counted, not silent
         return []
     body = ev[kind]
     cc = body.get("internal_anthropic_catchall") or {}
@@ -84,6 +85,7 @@ def parse_event(ev, classify):
     if kind == "user" and not cc.get("origin") and cc.get("wake_envelope"):
         return _thread_messages(cc, classify)
     if not ts or not uuid:
+        SKIPPED["no-id-or-time"] = SKIPPED.get("no-id-or-time", 0) + 1
         return []
     if kind == "user":
         if (cc.get("origin") or {}).get("kind") != "human" or cc.get("isSynthetic"):

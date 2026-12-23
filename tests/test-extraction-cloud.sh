@@ -80,7 +80,8 @@ grep -q 'THREAD-OPENING-MSG' "$D17" && grep -q 'cmsg_open' "$D17" && pass "a thr
 for m in THREAD-NOT-TYPED THREAD-OTHER-AUTHOR THREAD-DECISION-PICK; do
   if grep -rq "$m" "$OUT"; then fail "$m leaked into the output"; else pass "$m is skipped"; fi
 done
-grep -q 'thread-non-human=1' "$T/conv.log" && grep -q 'thread-not-typed=2' "$T/conv.log" && pass "skipped thread entries are counted, never silent" || fail "thread skip counts missing: $(cat "$T/conv.log")"
+grep -q 'thread-non-human=1' "$T/conv.log" && grep -q 'thread-not-typed=2' "$T/conv.log" && pass "skipped thread entries are counted, never silent"
+grep -q 'other-event=' "$T/conv.log" && pass "system, result and rate-limit events are counted as other-event" || fail "other-event count missing: $(cat "$T/conv.log")" || fail "thread skip counts missing: $(cat "$T/conv.log")"
 python3 "$CONV" "$T/pages" --output-dir "$T/out2" --date 2026-12-20 --stamp 20261221140000 > /dev/null 2>&1 || true
 [ -f "$T/out2/2026-12/2026-12-20-claude-cloud-20261221140000.md" ] && [ ! -e "$T/out2/2026-12/2026-12-21-claude-cloud-20261221140000.md" ] && pass "--date limits the export to one day" || fail "--date filter wrong"
 
