@@ -50,6 +50,8 @@ thread_user = {"created_at": "2026-12-22T01:00:00Z", "user": {"uuid": "tu1", "in
     "wake_envelope": {"messages": [
         {"from": "human", "person_typed": True, "body": "THREAD-HUMAN-TYPED", "sent_at": "2026-12-17T20:05:46Z", "client_message_id": "cm-1", "id": "cmsg_1"},
         {"from": "human", "person_typed": False, "body": "THREAD-NOT-TYPED", "sent_at": "2026-12-17T20:05:50Z", "client_message_id": "cm-2"},
+        {"from": "human", "role": "initiator", "body": "THREAD-OPENING-MSG", "sent_at": "2026-12-17T20:05:40Z", "id": "cmsg_open"},
+        {"from": "human", "body": "THREAD-DECISION-PICK", "sent_at": "2026-12-17T20:05:52Z"},
         {"from": "bot", "person_typed": False, "body": "THREAD-OTHER-AUTHOR", "sent_at": "2026-12-17T20:05:55Z", "client_message_id": "cm-3"}]}}}}
 thread_reply = ev("assistant", "tr1", "2026-12-17T20:06:00.000Z", {"message": {"role": "assistant", "content": [
     {"type": "tool_use", "id": "tu9", "name": "mcp__hearthbot__post_message", "input": {"text": "THREAD-REPLY-POSTED"}}]}})
@@ -74,10 +76,11 @@ grep -q 'skipped non-prompt user records:.*tag:system-reminder=1' "$T/conv.log" 
 D17="$OUT/2026-12/2026-12-17-claude-cloud-20261221140000.md"
 grep -q 'THREAD-HUMAN-TYPED' "$D17" && pass "a message typed in a project thread is kept (no origin or timestamp needed)" || fail "thread typed message dropped: $(cat "$T/conv.log")"
 grep -q 'THREAD-REPLY-POSTED' "$D17" && pass "a reply posted into a thread (post_message tool) is kept" || fail "thread reply dropped"
-for m in THREAD-NOT-TYPED THREAD-OTHER-AUTHOR; do
+grep -q 'THREAD-OPENING-MSG' "$D17" && grep -q 'cmsg_open' "$D17" && pass "a thread's opening message (role initiator, no person_typed, id only) is kept" || fail "opening message dropped"
+for m in THREAD-NOT-TYPED THREAD-OTHER-AUTHOR THREAD-DECISION-PICK; do
   if grep -rq "$m" "$OUT"; then fail "$m leaked into the output"; else pass "$m is skipped"; fi
 done
-grep -q 'thread-non-human=1' "$T/conv.log" && grep -q 'thread-not-typed=1' "$T/conv.log" && pass "skipped thread entries are counted, never silent" || fail "thread skip counts missing: $(cat "$T/conv.log")"
+grep -q 'thread-non-human=1' "$T/conv.log" && grep -q 'thread-not-typed=2' "$T/conv.log" && pass "skipped thread entries are counted, never silent" || fail "thread skip counts missing: $(cat "$T/conv.log")"
 python3 "$CONV" "$T/pages" --output-dir "$T/out2" --date 2026-12-20 --stamp 20261221140000 > /dev/null 2>&1 || true
 [ -f "$T/out2/2026-12/2026-12-20-claude-cloud-20261221140000.md" ] && [ ! -e "$T/out2/2026-12/2026-12-21-claude-cloud-20261221140000.md" ] && pass "--date limits the export to one day" || fail "--date filter wrong"
 

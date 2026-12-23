@@ -59,7 +59,7 @@ def _thread_messages(cc, classify):
         if m.get("from") != "human":
             SKIPPED["thread-non-human"] = SKIPPED.get("thread-non-human", 0) + 1
             continue
-        if not m.get("person_typed"):
+        if not m.get("person_typed") and m.get("role") != "initiator":      # a thread's opening message has role "initiator" instead
             SKIPPED["thread-not-typed"] = SKIPPED.get("thread-not-typed", 0) + 1
             continue
         uuid, ts = m.get("client_message_id") or m.get("id"), m.get("sent_at")
